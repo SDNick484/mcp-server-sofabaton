@@ -83,7 +83,9 @@ def env(monkeypatch):
         "SOFABATON_MQTT_SETTLE_S",
         "SOFABATON_HUB_IP",
         "SOFABATON_DIRECT_PORT",
+        "SOFABATON_FEEDBACK",
         "SOFABATON_FEEDBACK_FILE",
+        "SOFABATON_STATE_DIR",
     ):
         monkeypatch.delenv(var, raising=False)
 

@@ -272,7 +272,7 @@ async def sofabaton_get_recent_presses(
 # --- Feedback (off by default) ---------------------------------------------------------------------
 #
 # Unlike the tools above, this one is registered when the server starts, and only if
-# SOFABATON_FEEDBACK_FILE is set (and usable): an unset switch must leave it out of tools/list, and the
+# SOFABATON_FEEDBACK=on (and the state directory is usable): off must leave it out of tools/list, and the
 # switch is read at startup, not at import, so turning it off again takes a restart and no release.
 
 FEEDBACK_TOOL = "sofabaton_send_feedback"

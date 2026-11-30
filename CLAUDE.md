@@ -15,7 +15,7 @@ explain the reasoning behind non-obvious changes instead of only making them.
 ## Layout
 
 - `src/sofabaton_mcp/config.py`: settings (`SOFABATON_URL`, `SOFABATON_HUB`, `SOFABATON_MQTT_*`,
-  `SOFABATON_HUB_IP`, `SOFABATON_DIRECT_PORT`, `SOFABATON_DRY_RUN`, `SOFABATON_FEEDBACK_FILE`), validated into `Settings.problems`; the button allow-list
+  `SOFABATON_HUB_IP`, `SOFABATON_DIRECT_PORT`, `SOFABATON_DRY_RUN`, `SOFABATON_FEEDBACK`, `SOFABATON_STATE_DIR`), validated into `Settings.problems`; the button allow-list
   (`ButtonName`, `BUTTON_CODES`)
 - `src/sofabaton_mcp/api.py`: REST transport; TypedDicts from the server's OpenAPI; `_request`
   allow-lists routes
@@ -28,8 +28,8 @@ explain the reasoning behind non-obvious changes instead of only making them.
 - `src/sofabaton_mcp/client.py`: `SofabatonClient`: path choice per call (server in control mode,
   else MQTT), names -> ids per path, confirmation, capabilities/limitations, rate limits
 - `src/sofabaton_mcp/server.py`: MCP tools (`MCPServer` from `mcp` 2.x). `sofabaton_send_feedback` is the one tool
-  not registered at import: the lifespan adds it (and removes it at shutdown) only when `SOFABATON_FEEDBACK_FILE`
-  is set and usable, so it is absent from `tools/list` otherwise. Tests of it set the env var before entering `Client`
+  not registered at import: the lifespan adds it (and removes it at shutdown) only when `SOFABATON_FEEDBACK=on`
+  and the state directory (`config.state_dir()`) is usable, so it is absent from `tools/list` otherwise. Tests of it set the env var before entering `Client`
 - `src/sofabaton_mcp/assumptions.py`: every unverified protocol claim (id, source, confidence,
   status)
 - `src/sofabaton_mcp/limits.py`: this server's rate-limit numbers and per-call caps (the mechanism,

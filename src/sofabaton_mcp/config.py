@@ -23,8 +23,9 @@ without one, and requires a token only for *writes*: editing, deleting,
 erasing and restoring the hub. Never holding a token means a confused or
 prompt-injected model can't reach those routes through us.
 
-  Feedback (SOFABATON_FEEDBACK_FILE)  off by default. A path to a .jsonl file turns on
-      sofabaton_send_feedback, which saves a scrubbed report there (nothing is sent anywhere).
+  Feedback (SOFABATON_FEEDBACK)  off by default. `on` turns on sofabaton_send_feedback, which saves a
+      scrubbed report to feedback.jsonl in the state directory (SOFABATON_STATE_DIR; the service uses
+      /var/lib/mcp-server-sofabaton). Nothing is sent anywhere.
 
 Loading never fails: problems become sentences in ``Settings.problems``
 (logged at startup, shown by `doctor`) and the broken part is left out.
@@ -166,7 +167,7 @@ class Settings:
     direct_port: int = DEFAULT_DIRECT_PORT  # TCP port we listen on for the hub's connect-back
     # Volume-up presses allowed in any VOLUME_UP_WINDOW (limits.py); SOFABATON_VOLUME_UP_LIMIT can only lower it.
     volume_up_limit: int = VOLUME_UP_LIMIT
-    # SOFABATON_FEEDBACK_FILE: where sofabaton_send_feedback keeps its reports; None: the tool is not registered.
+    # With SOFABATON_FEEDBACK=on, where sofabaton_send_feedback keeps its reports; None: the tool is not registered.
     feedback_file: str | None = None
     problems: tuple[str, ...] = ()
 
@@ -240,27 +241,58 @@ def _direct(env: dict[str, str] | os._Environ[str], url: str | None, problems: l
     return str(ip), port
 
 
-def _feedback_file(env: dict[str, str] | os._Environ[str], problems: list[str]) -> str | None:
-    """SOFABATON_FEEDBACK_FILE if it names a file this process can write; otherwise a problem and None (off).
+_ON = ("on", "1", "true", "yes")
+_OFF = ("off", "0", "false", "no")
+FEEDBACK_FILE = "feedback.jsonl"
 
-    The directory must already exist: the first file this server keeps on disk is somewhere the person chose,
-    not somewhere it created.
+
+def state_dir() -> Path:
+    """Where this server keeps files: SOFABATON_STATE_DIR, else $XDG_STATE_HOME/mcp-server-sofabaton.
+
+    $XDG_STATE_HOME defaults to ~/.local/state. The OpenRC service's run.sh sets SOFABATON_STATE_DIR to
+    /var/lib/mcp-server-sofabaton, as harmony's sets HARMONY_CONFIG_DIR.
     """
-    raw = (env.get("SOFABATON_FEEDBACK_FILE") or "").strip()
-    if not raw:
-        return None
-    path = Path(raw).expanduser()
-    if path.is_dir():
-        problems.append(f"SOFABATON_FEEDBACK_FILE {raw!r} is a directory, not a file; feedback is off")
-        return None
-    folder = path.parent
-    if not folder.is_dir():
+    override = os.environ.get("SOFABATON_STATE_DIR")
+    if override and override.strip():
+        return Path(override.strip()).expanduser()
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "mcp-server-sofabaton"
+
+
+def _writable(folder: Path) -> bool:
+    """True if `folder` can be written, or (missing) its nearest existing parent can, so it can be created."""
+    for candidate in (folder, *folder.parents):
+        if candidate.exists():
+            return candidate.is_dir() and os.access(candidate, os.W_OK | os.X_OK)
+    return False
+
+
+def _feedback_file(env: dict[str, str] | os._Environ[str], problems: list[str]) -> str | None:
+    """With SOFABATON_FEEDBACK=on, the feedback file in the state directory; otherwise None (off).
+
+    Off by default, like harmony's HARMONY_FEEDBACK. A bad value, or a state directory this process can't
+    write, is a problem and leaves the tool off. A missing state directory is fine: the store creates it
+    (owner-only) with the first report. Loading itself creates nothing.
+    """
+    if (env.get("SOFABATON_FEEDBACK_FILE") or "").strip():
         problems.append(
-            f"SOFABATON_FEEDBACK_FILE {raw!r}: the directory {str(folder)!r} doesn't exist; feedback is off"
+            "SOFABATON_FEEDBACK_FILE is no longer read: set SOFABATON_FEEDBACK=on instead (the file is "
+            f"{FEEDBACK_FILE} in SOFABATON_STATE_DIR)"
         )
+    raw = (env.get("SOFABATON_FEEDBACK") or "").strip()
+    word = raw.lower()
+    if not word or word in _OFF:
         return None
-    if not os.access(folder, os.W_OK | os.X_OK) or (path.exists() and not os.access(path, os.R_OK | os.W_OK)):
-        problems.append(f"SOFABATON_FEEDBACK_FILE {raw!r} isn't readable and writable by this user; feedback is off")
+    if word not in _ON:
+        problems.append(f"ignoring SOFABATON_FEEDBACK={raw!r}: expected on or off; feedback is off")
+        return None
+    folder = state_dir()
+    path = folder / FEEDBACK_FILE
+    if path.is_dir():
+        problems.append(f"{str(path)!r} is a directory, not a file; feedback is off")
+        return None
+    if not _writable(folder) or (path.exists() and not os.access(path, os.R_OK | os.W_OK)):
+        problems.append(f"the state directory {str(folder)!r} can't be written by this user; feedback is off")
         return None
     return str(path)
 
