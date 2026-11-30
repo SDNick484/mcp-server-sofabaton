@@ -12,7 +12,7 @@
 #   /etc/mcp-server-sofabaton/env      every setting (SOFABATON_*,        root:mcp-sofabaton      0640
 #                                        HTTP and Access)
 #   /etc/mcp-server-sofabaton/mqtt-password   the broker password, if any root:mcp-sofabaton     0640
-#   /var/lib/mcp-server-sofabaton/     the service's working dir          mcp-sofabaton           0700
+#   /var/lib/mcp-server-sofabaton/     working dir, SOFABATON_STATE_DIR   mcp-sofabaton           0700
 #                                        (doctor --dump writes here)
 #   /var/log/mcp-server-sofabaton/     server.log                         mcp-sofabaton           0750
 #   /etc/init.d/mcp-server-sofabaton   the OpenRC script

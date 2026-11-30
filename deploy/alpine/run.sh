@@ -14,6 +14,7 @@ if [ -r "$ENV_FILE" ]; then
 	. "$ENV_FILE"
 	set +a
 fi
+export SOFABATON_STATE_DIR="${SOFABATON_STATE_DIR:-/var/lib/mcp-server-sofabaton}"
 BIN=/opt/mcp-server-sofabaton/venv/bin/mcp-server-sofabaton
 if [ "$#" -gt 0 ]; then
 	exec "$BIN" "$@"

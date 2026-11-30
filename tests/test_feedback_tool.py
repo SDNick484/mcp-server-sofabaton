@@ -1,4 +1,4 @@
-"""sofabaton_send_feedback: off unless SOFABATON_FEEDBACK_FILE is set, and what one call writes and returns.
+"""sofabaton_send_feedback: off unless SOFABATON_FEEDBACK=on, and what one call writes and returns.
 
 The shared module's own behavior (caps, scrubbing rules, rate limit, the link's shape) is tested in
 test_feedback.py. This file covers the wiring: the switch, the hub model, the link, the failure paths.
@@ -29,7 +29,8 @@ REPO = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["urls"]["
 @pytest.fixture
 def feedback_file(env, fake, monkeypatch, tmp_path) -> Path:
     path = tmp_path / "feedback.jsonl"
-    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(path))
+    monkeypatch.setenv("SOFABATON_FEEDBACK", "on")
+    monkeypatch.setenv("SOFABATON_STATE_DIR", str(tmp_path))
     monkeypatch.setattr(server, "ServerAPI", lambda url: ServerAPI(url, transport=fake.transport))
     return path
 
@@ -63,21 +64,34 @@ async def test_tool_is_registered_only_while_the_server_runs_with_the_switch(fee
     assert server.mcp._tool_manager.get_tool(TOOL) is None
 
 
-@pytest.mark.parametrize("value", [None, "", "   "])
-async def test_unset_or_blank_switch_leaves_the_tool_out(env, fake, monkeypatch, value):
+@pytest.mark.parametrize("value", [None, "", "   ", "off", "maybe"])
+async def test_unset_off_or_bad_switch_leaves_the_tool_out(env, fake, monkeypatch, tmp_path, value):
+    monkeypatch.setenv("SOFABATON_STATE_DIR", str(tmp_path))
     if value is not None:
-        monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", value)
+        monkeypatch.setenv("SOFABATON_FEEDBACK", value)
     monkeypatch.setattr(server, "ServerAPI", lambda url: ServerAPI(url, transport=fake.transport))
     async with Client(server.mcp) as c:
         assert TOOL not in {t.name for t in (await c.list_tools()).tools}
 
 
-async def test_unusable_path_leaves_the_tool_out(env, fake, monkeypatch, tmp_path, caplog):
-    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(tmp_path / "missing" / "feedback.jsonl"))
+async def test_unusable_state_directory_leaves_the_tool_out(env, fake, monkeypatch, tmp_path):
+    (tmp_path / "feedback.jsonl").mkdir()  # the file's place is taken by a directory
+    monkeypatch.setenv("SOFABATON_FEEDBACK", "on")
+    monkeypatch.setenv("SOFABATON_STATE_DIR", str(tmp_path))
     monkeypatch.setattr(server, "ServerAPI", lambda url: ServerAPI(url, transport=fake.transport))
     async with Client(server.mcp) as c:
         assert TOOL not in {t.name for t in (await c.list_tools()).tools}
-    assert not (tmp_path / "missing").exists()  # not created for the person
+
+
+async def test_a_missing_state_directory_is_created_on_the_first_report(env, fake, monkeypatch, tmp_path):
+    state = tmp_path / "state"
+    monkeypatch.setenv("SOFABATON_FEEDBACK", "on")
+    monkeypatch.setenv("SOFABATON_STATE_DIR", str(state))
+    monkeypatch.setattr(server, "ServerAPI", lambda url: ServerAPI(url, transport=fake.transport))
+    async with Client(server.mcp) as c:
+        assert not state.exists()  # starting the server creates nothing
+        await send(c, kind="bug", summary="first report")
+    assert len(lines(state / "feedback.jsonl")) == 1
 
 
 async def test_the_tool_is_everyday_tier_and_never_reads_back(client):

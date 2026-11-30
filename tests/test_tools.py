@@ -103,10 +103,11 @@ async def test_every_tool_has_title_description_and_annotations(mcp_client):
     check_title_description_and_annotations(await tools(mcp_client))
 
 
-# --- sofabaton_send_feedback: off unless SOFABATON_FEEDBACK_FILE is set (more in test_feedback_tool.py) ---
+# --- sofabaton_send_feedback: off unless SOFABATON_FEEDBACK=on (more in test_feedback_tool.py) ---
 @pytest.fixture
 async def mcp_client_feedback(env, fake, monkeypatch, tmp_path):
-    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(tmp_path / "feedback.jsonl"))
+    monkeypatch.setenv("SOFABATON_FEEDBACK", "on")
+    monkeypatch.setenv("SOFABATON_STATE_DIR", str(tmp_path))
     use_fake(monkeypatch, fake)
     async with Client(server.mcp) as c:
         yield c
