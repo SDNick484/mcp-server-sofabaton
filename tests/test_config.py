@@ -33,3 +33,37 @@ def test_settings(monkeypatch):
     monkeypatch.setenv("SOFABATON_HUB", "Living Room")
     s = load_settings()
     assert (s.url, s.hub) == ("http://pve-sbx:8480", "Living Room")
+
+
+# --- SOFABATON_FEEDBACK_FILE: off unless it names a file in a directory that exists and can be written ---
+def test_feedback_file_is_off_by_default(monkeypatch):
+    monkeypatch.delenv("SOFABATON_FEEDBACK_FILE", raising=False)
+    s = load_settings()
+    assert s.feedback_file is None and not any("FEEDBACK" in p for p in s.problems)
+
+
+def test_feedback_file_in_an_existing_directory(monkeypatch, tmp_path):
+    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(tmp_path / "feedback.jsonl"))  # need not exist yet
+    s = load_settings()
+    assert s.feedback_file == str(tmp_path / "feedback.jsonl") and not any("FEEDBACK" in p for p in s.problems)
+
+
+def test_feedback_file_with_a_missing_directory_is_a_problem(monkeypatch, tmp_path):
+    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(tmp_path / "nope" / "feedback.jsonl"))
+    s = load_settings()
+    assert s.feedback_file is None
+    assert any("SOFABATON_FEEDBACK_FILE" in p and "doesn't exist" in p and "feedback is off" in p for p in s.problems)
+    assert not (tmp_path / "nope").exists()
+
+
+def test_feedback_file_that_is_a_directory_is_a_problem(monkeypatch, tmp_path):
+    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(tmp_path))
+    s = load_settings()
+    assert s.feedback_file is None and any("is a directory" in p for p in s.problems)
+
+
+def test_feedback_file_that_cannot_be_written_is_a_problem(monkeypatch, tmp_path):
+    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(tmp_path / "feedback.jsonl"))
+    monkeypatch.setattr("os.access", lambda *a, **k: False)  # whatever the user, root included
+    s = load_settings()
+    assert s.feedback_file is None and any("isn't readable and writable" in p for p in s.problems)

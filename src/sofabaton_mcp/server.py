@@ -17,20 +17,26 @@ Status: verified against the simulator only (see assumptions.py).
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from importlib import metadata
 from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 from typing_extensions import TypedDict
 
 from . import __version__
 from .api import PressPage, ServerAPI, SofabatonError
 from .client import Outcome, Path, SofabatonClient, Status
-from .config import ButtonName, load_settings
+from .config import ButtonName, Settings, load_settings
+from .feedback import DESCRIPTION as FEEDBACK_DESCRIPTION
+from .feedback import MAX_DETAIL, MAX_SUMMARY, MAX_TOOL, FeedbackStore, issue_url
 from .limits import MAX_DELAY_MS, MAX_REPEAT, MIN_DELAY_MS
+from .logsafe import redact
 from .remote import request_state_security, tier
 from .tools import ACT, ACT_IDEMPOTENT, READ_ONLY, trim_tools
 
@@ -63,9 +69,13 @@ async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
     api = ServerAPI(settings.url) if settings.url else None
     _client = SofabatonClient(settings, api)
     await _client.start()
+    registered = _register_feedback(settings)
     try:
         yield
     finally:
+        if registered:
+            with contextlib.suppress(ToolError):
+                mcp.remove_tool(FEEDBACK_TOOL)
         await _client.stop()
         _client = None
 
@@ -259,5 +269,106 @@ async def sofabaton_get_recent_presses(
     return await client().presses(after_seq, limit)
 
 
-# Every tool is registered by now: shorten what tools/list sends (see tools.py).
+# --- Feedback (off by default) ---------------------------------------------------------------------
+#
+# Unlike the tools above, this one is registered when the server starts, and only if
+# SOFABATON_FEEDBACK_FILE is set (and usable): an unset switch must leave it out of tools/list, and the
+# switch is read at startup, not at import, so turning it off again takes a restart and no release.
+
+FEEDBACK_TOOL = "sofabaton_send_feedback"
+
+
+class FeedbackResult(TypedDict):
+    saved: bool
+    status: Literal["new", "duplicate", "rejected", "refused", "error"]
+    message: str
+    occurrences: int | None  # how many times this report has been made; null when nothing was saved
+    link: str | None  # a prefilled "new issue" link for the person to read and open; null when nothing was saved
+    hint: str | None  # what to do with the link
+
+
+def _repo_url() -> str | None:
+    """This repository's address from the package's project URLs (pyproject's Homepage), if installed."""
+    try:
+        urls = metadata.metadata("mcp-server-sofabaton").get_all("Project-URL") or []
+    except metadata.PackageNotFoundError:
+        return None
+    for entry in urls:
+        label, _, url = str(entry).partition(",")
+        if label.strip().lower() == "homepage":
+            return url.strip()
+    return None
+
+
+def _register_feedback(settings: Settings) -> bool:
+    """Register sofabaton_send_feedback if the switch is set; True when it was."""
+    if settings.feedback_file is None:
+        return False
+    store = FeedbackStore(settings.feedback_file, scrub=redact)
+
+    async def sofabaton_send_feedback(
+        kind: Annotated[Literal["bug", "improvement", "feature"], Field(description="What sort of report this is.")],
+        summary: Annotated[
+            str, Field(min_length=1, max_length=MAX_SUMMARY, description="One short sentence saying what went wrong.")
+        ],
+        tool: Annotated[
+            str | None,
+            Field(max_length=MAX_TOOL, pattern=r"^[A-Za-z0-9_]+$", description="The tool this is about, if one."),
+        ] = None,
+        detail: Annotated[
+            str | None,
+            Field(
+                max_length=MAX_DETAIL,
+                description="What you tried, what happened, and what would have helped. No passwords or addresses.",
+            ),
+        ] = None,
+        source: Annotated[
+            Literal["agent", "user"], Field(description="'user' if the person asked you to send this feedback.")
+        ] = "agent",
+    ) -> FeedbackResult:
+        # The hub model rides in `version` ("0.4.0 (hub X2)"): the record has no field for it, and what
+        # works differs by model. client().model is what was learned already; this never asks the hub.
+        model = client().model
+        version = __version__ if model is None else f"{__version__} (hub {model})"
+        result = store.record(
+            kind, summary, tool=tool, detail=detail, source=source, server="mcp-server-sofabaton", version=version
+        )
+        out: FeedbackResult = {
+            "saved": bool(result["saved"]),
+            "status": result["status"],
+            "message": result["message"],
+            "occurrences": result.get("occurrences"),
+            "link": None,
+            "hint": None,
+        }
+        if not out["saved"]:
+            return out
+        repo = _repo_url()
+        try:
+            if repo is not None:
+                out["link"] = issue_url(repo, result["record"])
+        except ValueError:
+            log.warning("The package's Homepage URL can't be used for a feedback link")
+        if out["link"] is None:
+            out["message"] += " No issue link is available."
+        else:
+            out["hint"] = (
+                "Offer this link to the person; do not open it yourself. Tell them to read the whole text first: "
+                "it can include activity or device names from their household, and it becomes public only if they "
+                "submit it."
+            )
+        return out
+
+    mcp.add_tool(
+        tier("everyday")(sofabaton_send_feedback),
+        name=FEEDBACK_TOOL,
+        title="Send feedback about this server",
+        description=FEEDBACK_DESCRIPTION,
+        annotations=_ACT,
+    )
+    trim_tools(mcp)  # trim_tools is idempotent: this one gets the same treatment as the rest
+    return True
+
+
+# Every always-on tool is registered by now: shorten what tools/list sends (see tools.py).
 trim_tools(mcp)
