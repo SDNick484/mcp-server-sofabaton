@@ -136,6 +136,7 @@ client's config):
 | `SOFABATON_DIRECT_PORT`         | `8200`                  | TCP port the hub connects back to for that. Must be free and reachable from the hub |
 | `SOFABATON_DRY_RUN`             | off                     | Read the hub, send nothing that changes anything (`serve --dry-run` too)        |
 | `SOFABATON_VOLUME_UP_LIMIT`     | `20`                    | Volume-up presses allowed in any 5 minutes, 1-20                                |
+| `SOFABATON_FEEDBACK_FILE`       | *(off)*                 | A path to a `.jsonl` file. Turns on `sofabaton_send_feedback` (see [Feedback](#feedback-off-by-default)). The directory must exist and be writable |
 | `MCP_ALLOWED_SERVICE_TOKENS`    | *(none)*                | HTTP only: Cloudflare Access service-token client IDs (comma-separated, e.g. `token-1.access`) allowed in. A service token not listed gets 403 |
 | `MCP_AUTOMATION_TIERS`          | `read,power-off`        | HTTP only: the tiers an admitted service token may use. May add `everyday`; `costly` is refused at startup |
 | `SOFABATON_LOG_UNREDACTED`      | off                     | Don't mask IPs and MACs in logs (`--no-redact`); passwords and other secrets stay masked |
@@ -284,11 +285,12 @@ service under OpenRC, and an MCP call over HTTP reaching a simulated X2 on both 
 | `sofabaton_send_command`       | A macro, favorite or device command by name, 1-10 times                                         |
 | `sofabaton_find_remote`        | Make the remote beep (the server, or on an X2 with `SOFABATON_HUB_IP` the hub directly)          |
 | `sofabaton_get_recent_presses` | Presses of remote buttons bound to a Wifi Device: the remote as an input to the agent          |
+| `sofabaton_send_feedback`      | **Off by default** (needs `SOFABATON_FEEDBACK_FILE`): save a report about a flaw in these tools, and return a prefilled issue link for the person to read and open |
 
 Every tool has an authorization tier, which matters when something other than a person connects
 (a scheduled job using a Cloudflare Access service token): `read` for the `get_`/`list_` tools,
 `power-off` for `sofabaton_power_off`, and `everyday` for starting an activity, pressing a button,
-sending a command and finding the remote. An admitted service token gets `read` and `power-off`
+sending a command, finding the remote and `sofabaton_send_feedback`. An admitted service token gets `read` and `power-off`
 unless `MCP_AUTOMATION_TIERS` adds `everyday`, and a token whose client ID isn't in
 `MCP_ALLOWED_SERVICE_TOKENS` is refused (403). `sofabaton_press_button` and `sofabaton_send_command`
 are `everyday`, not `power-off`, because a named command can power a device on. People may use every tier.
@@ -298,6 +300,27 @@ to confirm in a prompt the model can't answer, and refuse where the app can't sh
 Actions return `{outcome: done | unchanged | dry_run, detail, via, sent}`. `sent` lists the
 exact requests or publishes, with the MAC shown as `<MAC>`. When something can't work on this
 hub, the error says why and what would enable it.
+
+### Feedback (off by default)
+
+A model that works around a flaw in a tool (several calls because a list has no filter, a guess because
+an error didn't say what to try) still gets the right answer, so nobody learns the flaw exists.
+`sofabaton_send_feedback(kind, summary, tool, detail, source)` lets it say so. It is an experiment, so it
+is not in `tools/list` unless you turn it on, and turning it off again is a restart, not a release.
+
+- **On:** set `SOFABATON_FEEDBACK_FILE` to a `.jsonl` path in a directory that already exists and that
+  the server can write, for example `/var/lib/mcp-server-sofabaton/feedback.jsonl`, and restart. A path
+  that can't be used is reported as a config problem (startup log, `doctor`) and leaves the tool off.
+  **Off:** unset it and restart.
+- **What it keeps:** one JSON line per report in that file (kind, tool, summary, detail, who reported it,
+  this package's version with the hub model when known, and how many times it was reported). The text is
+  cut to length and run through the same redaction as the logs (addresses, MACs, credentials), and the
+  file is capped and rate limited. Nothing is sent anywhere, and no tool reads it back: it is for you to read.
+- **What the link does:** the result carries a prefilled "new issue" link for this repository. The model is told
+  to offer it to you, not to open it. Nothing is filed unless you open the link and submit. Read the text
+  first: activity and device names are your household's own words, and redaction only catches addresses
+  and credentials.
+- It has the `everyday` tier, so an automated caller (a service token) can't file by default.
 
 ### A session against the simulator
 

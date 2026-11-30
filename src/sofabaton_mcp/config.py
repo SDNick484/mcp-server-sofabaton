@@ -23,6 +23,9 @@ without one, and requires a token only for *writes*: editing, deleting,
 erasing and restoring the hub. Never holding a token means a confused or
 prompt-injected model can't reach those routes through us.
 
+  Feedback (SOFABATON_FEEDBACK_FILE)  off by default. A path to a .jsonl file turns on
+      sofabaton_send_feedback, which saves a scrubbed report there (nothing is sent anywhere).
+
 Loading never fails: problems become sentences in ``Settings.problems``
 (logged at startup, shown by `doctor`) and the broken part is left out.
 """
@@ -163,6 +166,8 @@ class Settings:
     direct_port: int = DEFAULT_DIRECT_PORT  # TCP port we listen on for the hub's connect-back
     # Volume-up presses allowed in any VOLUME_UP_WINDOW (limits.py); SOFABATON_VOLUME_UP_LIMIT can only lower it.
     volume_up_limit: int = VOLUME_UP_LIMIT
+    # SOFABATON_FEEDBACK_FILE: where sofabaton_send_feedback keeps its reports; None: the tool is not registered.
+    feedback_file: str | None = None
     problems: tuple[str, ...] = ()
 
 
@@ -235,6 +240,31 @@ def _direct(env: dict[str, str] | os._Environ[str], url: str | None, problems: l
     return str(ip), port
 
 
+def _feedback_file(env: dict[str, str] | os._Environ[str], problems: list[str]) -> str | None:
+    """SOFABATON_FEEDBACK_FILE if it names a file this process can write; otherwise a problem and None (off).
+
+    The directory must already exist: the first file this server keeps on disk is somewhere the person chose,
+    not somewhere it created.
+    """
+    raw = (env.get("SOFABATON_FEEDBACK_FILE") or "").strip()
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    if path.is_dir():
+        problems.append(f"SOFABATON_FEEDBACK_FILE {raw!r} is a directory, not a file; feedback is off")
+        return None
+    folder = path.parent
+    if not folder.is_dir():
+        problems.append(
+            f"SOFABATON_FEEDBACK_FILE {raw!r}: the directory {str(folder)!r} doesn't exist; feedback is off"
+        )
+        return None
+    if not os.access(folder, os.W_OK | os.X_OK) or (path.exists() and not os.access(path, os.R_OK | os.W_OK)):
+        problems.append(f"SOFABATON_FEEDBACK_FILE {raw!r} isn't readable and writable by this user; feedback is off")
+        return None
+    return str(path)
+
+
 def load_settings() -> Settings:
     env = os.environ
     problems: list[str] = []
@@ -285,5 +315,6 @@ def load_settings() -> Settings:
         hub_ip=hub_ip,
         direct_port=direct_port,
         volume_up_limit=volume_up_limit,
+        feedback_file=_feedback_file(env, problems),
         problems=tuple(problems),
     )

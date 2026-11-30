@@ -15,7 +15,7 @@ explain the reasoning behind non-obvious changes instead of only making them.
 ## Layout
 
 - `src/sofabaton_mcp/config.py`: settings (`SOFABATON_URL`, `SOFABATON_HUB`, `SOFABATON_MQTT_*`,
-  `SOFABATON_HUB_IP`, `SOFABATON_DIRECT_PORT`, `SOFABATON_DRY_RUN`), validated into `Settings.problems`; the button allow-list
+  `SOFABATON_HUB_IP`, `SOFABATON_DIRECT_PORT`, `SOFABATON_DRY_RUN`, `SOFABATON_FEEDBACK_FILE`), validated into `Settings.problems`; the button allow-list
   (`ButtonName`, `BUTTON_CODES`)
 - `src/sofabaton_mcp/api.py`: REST transport; TypedDicts from the server's OpenAPI; `_request`
   allow-lists routes
@@ -27,15 +27,17 @@ explain the reasoning behind non-obvious changes instead of only making them.
   (CALL_ME, connect-back, banner, `FIND_REMOTE_X2`), for find_remote without a server
 - `src/sofabaton_mcp/client.py`: `SofabatonClient`: path choice per call (server in control mode,
   else MQTT), names -> ids per path, confirmation, capabilities/limitations, rate limits
-- `src/sofabaton_mcp/server.py`: MCP tools (`MCPServer` from `mcp` 2.x)
+- `src/sofabaton_mcp/server.py`: MCP tools (`MCPServer` from `mcp` 2.x). `sofabaton_send_feedback` is the one tool
+  not registered at import: the lifespan adds it (and removes it at shutdown) only when `SOFABATON_FEEDBACK_FILE`
+  is set and usable, so it is absent from `tools/list` otherwise. Tests of it set the env var before entering `Client`
 - `src/sofabaton_mcp/assumptions.py`: every unverified protocol claim (id, source, confidence,
   status)
 - `src/sofabaton_mcp/limits.py`: this server's rate-limit numbers and per-call caps (the mechanism,
   `TokenBucket` and `refusal`, is shared `ratelimit.py`)
 - **Shared with the siblings; the source of truth is mcp-server-shared.** `src/sofabaton_mcp/remote.py`,
-  `logsafe.py`, `tasks.py` (`stop_task`, which `mqtt.py` and `client.py` use), `ratelimit.py`,
+  `logsafe.py`, `feedback.py` (the report store and issue link behind `sofabaton_send_feedback`), `tasks.py` (`stop_task`, which `mqtt.py` and `client.py` use), `ratelimit.py`,
   `scripts/sync_shared.py`, and `tests/test_remote.py`, `test_authorization.py`, `test_logsafe.py`, `test_tasks.py`,
-  `test_ratelimit.py` (rendered with this package's name);
+  `test_ratelimit.py`, `test_feedback.py` (rendered with this package's name);
   mcp-server-shared's `shared.toml` is the full list. Don't edit them here: change them in
   mcp-server-shared, then run `python scripts/sync_shared.py --update` here and commit the files
   together with `shared.lock`. `python scripts/sync_shared.py --check` (CI's `shared-drift` job) fails
@@ -52,7 +54,7 @@ explain the reasoning behind non-obvious changes instead of only making them.
   real broker), `test_openapi_contract` (vs the recorded 0.2.4 OpenAPI), `test_client`,
   `test_mqtt`, `test_tools` (in-process MCP `Client`), `test_safety`, `test_tooling`,
   `test_recorded` (replays `doctor --dump` captures), `test_assumptions`, `test_stdio`,
-  `test_remote`, `test_tasks`, `test_api`, `test_config`, `test_direct` (real sockets on 127.0.0.1;
+  `test_remote`, `test_tasks`, `test_api`, `test_config`, `test_feedback_tool` (the feedback tool's wiring), `test_direct` (real sockets on 127.0.0.1;
   `hub_tcp` fixture, `direct_to()`). Async tests use anyio's plugin.
 
 ## Rules for changes

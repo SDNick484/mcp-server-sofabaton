@@ -89,14 +89,39 @@ async def test_tool_names(mcp_client):
     assert set(await tools(mcp_client)) == TOOL_NAMES
 
 
-async def test_every_tool_has_title_description_and_annotations(mcp_client):
-    for t in (await tools(mcp_client)).values():
+def check_title_description_and_annotations(listed: dict) -> None:
+    for t in listed.values():
         assert t.title and t.description, t.name
         a = t.annotations
         assert a is not None and a.read_only_hint is not None and a.open_world_hint is False, t.name
         if not a.read_only_hint:
             # Nothing here can edit the hub, so nothing is destructive.
             assert a.destructive_hint is False and a.idempotent_hint is not None, t.name
+
+
+async def test_every_tool_has_title_description_and_annotations(mcp_client):
+    check_title_description_and_annotations(await tools(mcp_client))
+
+
+# --- sofabaton_send_feedback: off unless SOFABATON_FEEDBACK_FILE is set (more in test_feedback_tool.py) ---
+@pytest.fixture
+async def mcp_client_feedback(env, fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("SOFABATON_FEEDBACK_FILE", str(tmp_path / "feedback.jsonl"))
+    use_fake(monkeypatch, fake)
+    async with Client(server.mcp) as c:
+        yield c
+
+
+async def test_feedback_tool_is_listed_with_the_switch(mcp_client_feedback):
+    # With it unset, test_tool_names above is the check: tools/list equals TOOL_NAMES exactly.
+    assert set(await tools(mcp_client_feedback)) == TOOL_NAMES | {"sofabaton_send_feedback"}
+
+
+async def test_feedback_tool_has_title_description_and_annotations(mcp_client_feedback):
+    listed = await tools(mcp_client_feedback)
+    check_title_description_and_annotations(listed)
+    a = listed["sofabaton_send_feedback"].annotations
+    assert (a.read_only_hint, a.destructive_hint, a.idempotent_hint, a.open_world_hint) == (False, False, False, False)
 
 
 async def test_annotations_match_behavior(mcp_client):
