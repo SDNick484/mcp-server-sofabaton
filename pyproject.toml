@@ -45,7 +45,7 @@ Changelog = "https://github.com/SDNick484/mcp-server-sofabaton/blob/main/CHANGEL
 # Empty since 0.2.1 (aiomqtt is a regular dependency); kept so `[mqtt]` in existing
 # install commands still resolves.
 mqtt = []
-dev = ["pytest>=8", "anyio>=4", "ruff>=0.6", "mypy>=1.11", "sofabaton-x>=0.2.3,<0.3", "httpx2"]
+dev = ["pytest>=8", "anyio>=4", "ruff>=0.6", "mypy>=1.11", "sofabaton-x>=0.2.3,<0.3", "httpx2", "pip-audit>=2.10"]  # the audit job
 
 [project.scripts]
 mcp-server-sofabaton = "sofabaton_mcp.cli:main"
