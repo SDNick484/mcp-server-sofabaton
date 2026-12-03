@@ -272,6 +272,28 @@ Logs are in `/var/log/mcp-server-sofabaton/server.log`. CI runs `deploy/alpine/s
 stock `python:3.12-alpine` container: install, the test suite on musl, `run.sh doctor`, the
 service under OpenRC, and an MCP call over HTTP reaching a simulated X2 on both paths.
 
+### In a container (optional)
+
+`deploy/docker/Dockerfile` builds a non-root image (user 10001). The only state is `feedback.jsonl`, in the
+`/data` volume (`SOFABATON_STATE_DIR`), and only with `SOFABATON_FEEDBACK=on`:
+
+```sh
+docker build -f deploy/docker/Dockerfile -t mcp-server-sofabaton .
+docker run --rm -e SOFABATON_URL=http://192.0.2.10:8480 mcp-server-sofabaton doctor
+docker run -d --name sofabaton -p 127.0.0.1:8714:8714 -v sofabaton-data:/data \
+  -e MCP_HTTP_BIND=0.0.0.0 -e SOFABATON_URL=http://192.0.2.10:8480 \
+  -e CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com -e CF_ACCESS_AUD=<aud tag> \
+  mcp-server-sofabaton
+```
+
+Inside the container the server has to listen on `0.0.0.0`, which it refuses without the Access settings.
+The container needs outbound TCP to sofabaton-x-server (`SOFABATON_URL`, and `localhost` there is the
+container itself) and/or to the X2's MQTT broker (`SOFABATON_MQTT_URL`); there is no discovery. For the
+broker password, mount a file and set `SOFABATON_MQTT_PASSWORD_FILE`. `find_remote` without a server
+(`SOFABATON_HUB_IP`) has the hub connect back to the machine on `SOFABATON_DIRECT_PORT`, and the address it
+is given would be the container's own, so that mode needs `--network host`. CI builds the image and checks
+that it runs as non-root and that `serve --http` answers `/healthz` (`deploy/docker/smoke-test.sh`).
+
 ## Tools
 
 | Tool                         | What it does                                                                                    |
