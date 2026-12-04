@@ -4,6 +4,7 @@
 
 ### Added
 
+- Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container. `python -m sofabaton_mcp` now runs the command line.
 - CI `audit` job: pip-audit scans the runtime dependencies for known vulnerabilities on every push, PR, and weekly run.
 - `deploy/docker/`: an optional non-root container (`Dockerfile`, `.dockerignore`), and a CI `docker` job that builds it and checks it serves (`smoke-test.sh`).
 - `sofabaton_send_feedback`, **off by default**: set `SOFABATON_FEEDBACK=on` and restart, and a model can report a flaw in these tools (a bad value, or a state directory the server can't write, is a config problem and the tool stays off). The report is scrubbed with `logsafe.redact`, kept in `feedback.jsonl` in the new `SOFABATON_STATE_DIR` (default `$XDG_STATE_HOME/mcp-server-sofabaton`; the OpenRC service's `run.sh` sets `/var/lib/mcp-server-sofabaton`) (capped, rate limited, nothing sent anywhere), and the result carries a prefilled issue link for the person to read and open. `everyday` tier. Registered at startup only when the switch is set, so `tools/list` is unchanged otherwise. Uses the new shared `feedback.py` (mcp-server-shared f106e69).
@@ -15,6 +16,7 @@
 
 ### Changed
 
+- The Alpine service starts the server with `python -m sofabaton_mcp` from the venv beside `run.sh`, and its init script uses `/opt/mcp-server-sofabaton/current` when it exists (release mode). A plain `install.sh` install behaves as before.
 - **Behaviour change for automated callers:** a Cloudflare Access service token now gets 403 unless its client ID is in the new `MCP_ALLOWED_SERVICE_TOKENS` (comma-separated), and an admitted token gets only the tiers in the new `MCP_AUTOMATION_TIERS` (default `read,power-off`; `everyday` may be added, `costly` never). People's logins are unaffected. Pulled in with the shared `remote.py` (mcp-server-shared f4719e3).
 
 ### Documentation

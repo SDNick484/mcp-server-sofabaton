@@ -272,6 +272,31 @@ Logs are in `/var/log/mcp-server-sofabaton/server.log`. CI runs `deploy/alpine/s
 stock `python:3.12-alpine` container: install, the test suite on musl, `run.sh doctor`, the
 service under OpenRC, and an MCP call over HTTP reaching a simulated X2 on both paths.
 
+#### Deployed on every merge (optional)
+
+`deploy/app.toml` is the manifest for [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release
+mode, which deploys every merge to `main` whose checks passed and puts the previous release back if
+the new one does not come up reporting its commit on `/healthz`. It builds each commit as an
+unprivileged user with `deploy/release/build.sh` (a venv and `run.sh`, nothing else), installs it as
+`/opt/mcp-server-sofabaton/releases/<sha>`, and points `/opt/mcp-server-sofabaton/current` at it. The
+OpenRC script uses `current` when it exists and the plain install otherwise, so one host can move
+from `install.sh` to release mode without a reinstall: the settings in
+`/etc/mcp-server-sofabaton/env` are never touched, and `current/run.sh doctor` runs with them as
+before. On the deploy host, once:
+
+```sh
+# as root, after `sh deploy/alpine/install.sh` has been run at some point (user, settings, service)
+vim /etc/ha-deploy/projects.conf      # this server's line: mode=release repo=... user=mcp-sofabaton health=...
+rc-service ha-deploy reload
+su -s /bin/sh deploy -c 'git -C /srv/mcp/mcp-server-sofabaton pull --ff-only'
+su -s /bin/sh deploy -c 'ha-deploy adopt mcp-sofabaton --sha "$(git -C /srv/mcp/mcp-server-sofabaton rev-parse HEAD)"'
+rc-update add mcp-server-sofabaton default
+```
+
+The CI `release` job (`deploy/release/rehearse.sh`) runs that adoption with the real deployer in an
+`alpine:3.24` container, then a deploy of a second commit, and a deploy of a commit that cannot start,
+which must end with the previous release running again.
+
 ### In a container (optional)
 
 `deploy/docker/Dockerfile` builds a non-root image (user 10001). The only state is `feedback.jsonl`, in the
