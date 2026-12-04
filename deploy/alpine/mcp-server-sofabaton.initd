@@ -10,8 +10,15 @@ description="MCP server for Sofabaton X1/X1S/X2 hubs, over Streamable HTTP"
 
 # supervise-daemon restarts the server if it exits (respawn_* below).
 supervisor="supervise-daemon"
-# run.sh loads /etc/mcp-server-sofabaton/env, then execs `mcp-server-sofabaton serve --http`.
-command="/opt/mcp-server-sofabaton/run.sh"
+# run.sh loads /etc/mcp-server-sofabaton/env, then execs `python -m sofabaton_mcp serve --http`.
+# Under ha-deploy's release mode (deploy/app.toml) the code is the release that
+# /opt/mcp-server-sofabaton/current points at; after a plain install.sh it is in
+# /opt/mcp-server-sofabaton itself.
+if [ -x /opt/mcp-server-sofabaton/current/run.sh ]; then
+	command="/opt/mcp-server-sofabaton/current/run.sh"
+else
+	command="/opt/mcp-server-sofabaton/run.sh"
+fi
 command_user="mcp-sofabaton:mcp-sofabaton"
 directory="/var/lib/mcp-server-sofabaton"
 output_log="/var/log/mcp-server-sofabaton/server.log"

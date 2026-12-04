@@ -15,10 +15,15 @@ if [ -r "$ENV_FILE" ]; then
 	set +a
 fi
 export SOFABATON_STATE_DIR="${SOFABATON_STATE_DIR:-/var/lib/mcp-server-sofabaton}"
-BIN=/opt/mcp-server-sofabaton/venv/bin/mcp-server-sofabaton
+# The venv beside this script: /opt/mcp-server-sofabaton/venv after install.sh, or the release's own
+# under ha-deploy's release mode, where this is /opt/mcp-server-sofabaton/current/run.sh (a link
+# to the running release, hence readlink). `python -m`, not the venv's mcp-server-sofabaton script:
+# that script names the interpreter by the path the venv was built at, and a release is built in
+# one place and run from another.
+here=$(dirname "$(readlink -f "$0")")
 if [ "$#" -gt 0 ]; then
-	exec "$BIN" "$@"
+	exec "$here/venv/bin/python" -m sofabaton_mcp "$@"
 fi
 # MCP_SERVE_ARGS is split into words on purpose (e.g. "--dry-run --no-redact")
 # shellcheck disable=SC2086
-exec "$BIN" serve --http ${MCP_SERVE_ARGS:-}
+exec "$here/venv/bin/python" -m sofabaton_mcp serve --http ${MCP_SERVE_ARGS:-}

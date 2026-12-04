@@ -50,6 +50,12 @@ explain the reasoning behind non-obvious changes instead of only making them.
 - `deploy/alpine/`: OpenRC service, install script and the container
   smoke test CI runs; same layout as mcp-server-webos's and -harmony's. Every setting is in the
   env file, so `run.sh <subcommand>` runs doctor/check/call with the service's environment
+- `deploy/app.toml`, `deploy/release/`: continuous deployment through ha-deploy's release mode (its
+  `docs/contract.md` is the format). `build.sh` builds one release unprivileged into `$HADEPLOY_OUT`
+  (a `--copies` venv and `run.sh`); `rehearse.sh` (the CI `release` job) runs a real adopt, deploy, and
+  rollback. The init script uses `/opt/mcp-server-sofabaton/current` when it exists (there is no command
+  on `PATH`). A release is built in one place and run from another, so nothing may start the server
+  through `venv/bin/mcp-server-sofabaton`: use `python -m sofabaton_mcp`.
 - `tests/`: `conftest.py` (fakes, `broker`/`state`/`x2` fixtures; `MQTT_TEST_BROKER` swaps in a
   real broker), `test_openapi_contract` (vs the recorded 0.2.4 OpenAPI), `test_client`,
   `test_mqtt`, `test_tools` (in-process MCP `Client`), `test_safety`, `test_tooling`,
