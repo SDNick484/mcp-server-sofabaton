@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 ### Added
 
 - Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container. `python -m sofabaton_mcp` now runs the command line.
@@ -17,6 +19,7 @@
 ### Changed
 
 - The Alpine service starts the server with `python -m sofabaton_mcp` from the venv beside `run.sh`, and its init script uses `/opt/mcp-server-sofabaton/current` when it exists (release mode). A plain `install.sh` install behaves as before.
+- `tools/list` is smaller: input schemas no longer carry generated titles, optional arguments are plain types, and descriptions lose their `<use_case>`/`<important_notes>` wrappers and hard line wraps (`trim_tools`, in the shared `tools.py`, mcp-server-shared 6f34e07). Instructions plus the 10 tools' definitions go from 6,408 to 5,477 characters. Accepted arguments are unchanged.
 - **Behaviour change for automated callers:** a Cloudflare Access service token now gets 403 unless its client ID is in the new `MCP_ALLOWED_SERVICE_TOKENS` (comma-separated), and an admitted token gets only the tiers in the new `MCP_AUTOMATION_TIERS` (default `read,power-off`; `everyday` may be added, `costly` never). People's logins are unaffected. Pulled in with the shared `remote.py` (mcp-server-shared f4719e3).
 
 ### Documentation

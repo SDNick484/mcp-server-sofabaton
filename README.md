@@ -554,7 +554,7 @@ hub; the rest are verified against the simulator only (details and sources in [P
 
 - Validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-sofabaton/blob/main/HARDWARE_VALIDATION.md))
 - Push instead of poll: surface activity changes and presses as MCP resource updates
-- Publish to PyPI and the MCP registry
+- Publish to the MCP registry
 
 ## License
 
