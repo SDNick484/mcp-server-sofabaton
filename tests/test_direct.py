@@ -37,8 +37,10 @@ BANNER_REQ = bytes.fromhex("a55a000100")  # recorded
 def test_frames_match_what_the_x2_was_sent():
     assert frame(OP_FIND_REMOTE_X2, b"\x00\x00\x08") == FIND
     assert frame(0x0001) == BANNER_REQ
-    # recorded: CALL_ME telling the X2 to dial 192.168.1.174:8200
-    assert call_me("192.168.1.174", 8200) == bytes.fromhex("a55a0cc3000000000000c0a801ae20080d")
+    # CALL_ME telling the X2 to dial 192.0.2.10:8200. The layout is the recorded frame's; the address is a
+    # documentation one (RFC 5737), so the four address bytes and the checksum (the sum of every byte before
+    # it, mod 256) were worked out by hand, not captured.
+    assert call_me("192.0.2.10", 8200) == bytes.fromhex("a55a0cc3000000000000c000020a2008c2")
 
 
 def test_opcode_high_byte_must_be_the_payload_length():
