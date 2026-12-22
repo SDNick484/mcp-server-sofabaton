@@ -10,7 +10,7 @@ Plan on about 45 minutes for an X2 with MQTT. Steps 1 to 5 and 10 are all an X1 
 ## Before you start
 
 You'll need:
-- sofabaton-x-server 0.2.x running, with your hub added and **claimed** (an admin account set up)
+- sofabaton-x-server 0.2.x or 0.4.x running, with your hub added and **claimed** (an admin account set up)
 - for the X2 steps: the MQTT broker the X2 is linked to (Sofabaton app: Me → Connect to Home
   Assistant), with a username and password if it needs them
 - the TV and receiver in view, so you can see what each command does
@@ -46,7 +46,7 @@ Expected (your names, firmware and MAC will differ):
 
 ```
 OK   config
-OK   server    sofabaton-x-server 0.2.4 at http://x.x.x.70:8480
+OK   server    sofabaton-x-server 0.4.0 at http://x.x.x.70:8480
 OK   hub       hub <id>: session up, mode control
 OK   identity  X2 '<hub name>', firmware <n>, MAC xxxxxxxx<last 4>
 OK   catalog   <n> activities, <n> devices over REST
@@ -56,7 +56,7 @@ All checks passed.
 
 - A `WARN ... unclaimed` line means the server still has no admin account. Claim it before
   going on.
-- A `WARN Built against sofabaton-x-server 0.2.x` line means the version differs. Run
+- A `WARN Built against sofabaton-x-server 0.2.x and 0.4.x` line means the version differs. Run
   `pytest tests/test_openapi_contract.py` against a fresh recording of its schema (see that
   file's docstring).
 
@@ -349,6 +349,7 @@ something odd, the tool descriptions are what to fix.
 | `S-REST-API`           | 1      | high              | yes                                              |
 | `S-REST-MODES`         | 5      | medium            | yes (the 409; the 503 needs the hub unplugged)   |
 | `S-REST-START`         | 4      | low               | yes                                              |
+| `S-REST-MATTER`        | none   | medium            | no: needs an X2 linked to a Matter controller. Stays simulator-only |
 | `S-X1-NO-MQTT`         | none   | high              | no: needs an X1 or X1S. Stays simulator-only     |
 | `S-MQTT-UP`            | 7      | high              | yes (seen 2026-10-16: a remote button press)     |
 | `S-MQTT-STATE`         | 7      | high              | yes (seen 2026-10-16: on, and 255 for off)       |

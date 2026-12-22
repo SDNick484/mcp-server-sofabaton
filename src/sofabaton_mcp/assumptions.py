@@ -12,8 +12,9 @@ Sources, shortened in ``source``:
   [H]  RepairGuyDK/com.repairguydk.sofabatonx2 (Homey app: device topics)
   [M]  m3tac0de/home-assistant-sofabaton-x1s docs/protocol/live-hub-testing.md
        (benches against real X1S/X2 hubs)
-  [S]  sofabaton-x-server 0.2.4, run here with no hub attached; its OpenAPI
-       document is in tests/fixtures/
+  [S]  sofabaton-x-server 0.2.4 (run here with no hub attached) and 0.4.0 (its
+       committed OpenAPI document and source at tag sofabaton-x-server-v0.4.0);
+       both OpenAPI documents are in tests/fixtures/
   [L]  the sofabaton-x library 0.2.5's source (x1_proxy.py, transport_bridge.py,
        protocol_const.py): how it frames, sends CALL_ME and finds the remote
 
@@ -48,17 +49,34 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     # --- sofabaton-x-server (any model) -----------------------------------------------------
     Assumption(
         "S-REST-API",
-        "sofabaton-x-server 0.2.x serves the routes and response fields we use under /api/v1.",
-        "[S] OpenAPI document recorded from 0.2.4; test_openapi_contract.py checks every field we read",
+        "sofabaton-x-server 0.2.4 and 0.4.0 serve the routes and response fields we use under /api/v1 (0.3.0 and "
+        "0.4.0 only add fields and routes).",
+        "[S] OpenAPI document recorded from a running 0.2.4, and the one committed upstream at tag "
+        "sofabaton-x-server-v0.4.0 (not recorded from a running server); test_openapi_contract.py checks every field "
+        "we read against both",
         "high",
     ),
     Assumption(
         "S-REST-MODES",
         "mode 'observe' (the Sofabaton app holds the proxy) refuses commands with 409; with no hub session, "
         "catalog reads and send/start/stop get 503 (they look the id up first) and find-remote 409; all are "
-        "RFC 9457 problem bodies carrying 'mode'.",
+        "RFC 9457 problem bodies carrying 'mode'. From 0.4.0, a hub that is connected but has not named its model on "
+        "this connection also answers those reads 503: same status, type 'hub_not_connected' and mode "
+        "'disconnected' as an offline hub, told apart only by a detail saying the hub 'has not identified its model'.",
         "[S] 503 observed on 0.2.4 with no hub attached; the per-route mapping read from its routes_hub_data.py; "
-        "observe mode itself not observed",
+        "observe mode itself not observed. The not-identified 503 read from 0.4.0's problems.py (problem_for, lines "
+        "194-195: HubNotConnectedError -> 503, 'hub_not_connected', 'Hub is not connected', mode 'disconnected', "
+        "detail str(err)) and sofabaton-x 0.2.9's aio.py (_ensure_hub_identified: the HubNotIdentifiedError text); "
+        "never seen on a hub",
+        "medium",
+    ),
+    Assumption(
+        "S-REST-MATTER",
+        "On an X2 that a Matter controller has linked, sofabaton-x-server 0.3.0 and later list the hub's own Matter "
+        "device (id 51) with device_class 'matter'. No activity can use it. We list it, marked, and send to it like "
+        "any device.",
+        "[S] 0.3.0 changelog; [L] sofabaton-x 0.2.9 protocol_const.py (DEVICE_CLASS_MATTER = 'matter', "
+        "MATTER_DEVICE_ID = 51) and activity_sync.py (it is refused in an activity); never seen on a hub",
         "medium",
     ),
     Assumption(

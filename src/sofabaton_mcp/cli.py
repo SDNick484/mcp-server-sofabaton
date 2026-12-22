@@ -129,6 +129,7 @@ SIM_HELP = """Commands (act like the physical remote, or change the scene):
   key <device> <cmd>   press a Wifi-Device key (X2 publishes <MAC>/up), e.g. key 3 1
   app on|off           the Sofabaton app opens/closes (server goes to observe/control)
   hub on|off           the server loses/regains its hub session
+  hub unidentified     the hub is connected but has not named its model yet (reads and sends answer 503)
   state                show what the fake hub thinks
   help, quit"""
 
@@ -241,7 +242,8 @@ async def _cmd_simulate(args: argparse.Namespace, ready: asyncio.Event | None = 
             elif cmd == "app" and len(words) == 2 and fake_server is not None:
                 fake_server.mode = "observe" if words[1] == "on" else "control"
             elif cmd == "hub" and len(words) == 2 and fake_server is not None:
-                fake_server.hub_connected = words[1] == "on"
+                fake_server.not_identified = words[1] == "unidentified"
+                fake_server.hub_connected = words[1] in ("on", "unidentified")
                 fake_server.mode = "control" if fake_server.hub_connected else "disconnected"
             elif cmd == "state":
                 running = state.activity(state.running) if state.running is not None else None

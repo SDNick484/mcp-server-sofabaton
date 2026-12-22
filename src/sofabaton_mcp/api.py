@@ -21,6 +21,12 @@ from typing_extensions import TypedDict
 
 API = "/api/v1"
 
+# A device row with this device_class is the hub's own Matter device (an X2 that a Matter controller has linked;
+# id 51). sofabaton-x-server 0.3.0 lists it in the catalog; activities cannot use it. [L] sofabaton-x 0.2.9
+# protocol_const.py: DEVICE_CLASS_MATTER = "matter", MATTER_DEVICE_ID = 51. Seen only in the library's source and the
+# server's changelog, never on a hub here (ASSUMPTION S-REST-MATTER).
+MATTER_DEVICE_CLASS = "matter"
+
 # The only non-GET calls this client can make (method, path pattern).
 _CONTROL_POSTS = (
     re.compile(r"/hubs/[^/]+/activities/\d+/(start|stop)"),
@@ -226,11 +232,33 @@ def _problem_text(resp: httpx.Response) -> str:
     except ValueError:
         body = {}
     detail = body.get("detail") or body.get("title") or resp.reason_phrase
+    if resp.status_code == 503 and _not_identified(body):
+        # ASSUMPTION S-REST-MODES: the hub is connected but has not named its model on this connection yet.
+        return (
+            "sofabaton-x-server is connected to the hub, but the hub hasn't named its model on this connection yet, "
+            "so the server sends it nothing. That is normal for a moment after the server (re)connects: try again "
+            "in a few seconds. If it keeps happening, check that the hub is powered and reachable from the server."
+        )
     if body.get("mode") == "observe":
         return (
             f"{detail} The Sofabaton app is connected through the proxy, which puts the hub in observe "
             "mode; close the app on every phone and tablet."
         )
     if body.get("mode") == "disconnected":
-        return f"{detail} The server has no session with the hub right now; check that the hub is powered and online."
+        return (
+            f"{detail} The server has no session with the hub right now; check that the hub is powered and online. "
+            "If the hub only just connected, try again in a moment."
+        )
     return f"sofabaton-x-server refused the request ({resp.status_code}): {detail}"
+
+
+def _not_identified(body: Any) -> bool:
+    """Is this problem body sofabaton-x-server 0.4.0's "connected, model not named yet" 503?
+
+    It is told apart from the offline 503 by its ``detail`` text only: both carry status 503, type
+    ``hub_not_connected``, title "Hub is not connected" and mode ``disconnected``. The text comes from the
+    sofabaton-x library's HubNotIdentifiedError ("... the hub has not identified its model on this connection ..."),
+    so it is prose, not a contract. If it is reworded the offline sentence applies, and that one is true for both.
+    """
+    detail = body.get("detail") if isinstance(body, dict) else None
+    return isinstance(detail, str) and "identified its model" in detail

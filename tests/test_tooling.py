@@ -89,6 +89,18 @@ async def test_doctor_warns_about_unsupported_firmware_once(fake):
     assert "doesn't support" in w and "update it in the Sofabaton app" in w
 
 
+@pytest.mark.parametrize(("version", "warns"), [("0.2.4", False), ("0.4.0", False), ("0.3.0", True), ("0.5.0", True)])
+async def test_doctor_warns_about_server_versions_we_did_not_check(fake, monkeypatch, version, warns):
+    """The contract tests ran against 0.2.4 and 0.4.0 documents (S-REST-API); other versions get a warning."""
+    monkeypatch.setattr(ServerAPI, "version", lambda self: _async(version))
+    report = await doctor(fake)
+    assert bool([w for w in report.warnings if "Built against sofabaton-x-server 0.2.x and 0.4.x" in w]) is warns
+
+
+async def _async(value):
+    return value
+
+
 async def test_doctor_without_a_hub_session(fake):
     fake.hub_connected = False
     fake.mode = "disconnected"

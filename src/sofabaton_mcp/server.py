@@ -22,7 +22,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib import metadata
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NotRequired
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -30,7 +30,7 @@ from pydantic import Field
 from typing_extensions import TypedDict
 
 from . import __version__
-from .api import PressPage, ServerAPI, SofabatonError
+from .api import MATTER_DEVICE_CLASS, PressPage, ServerAPI, SofabatonError
 from .client import Outcome, Path, SofabatonClient, Status
 from .config import ButtonName, Settings, load_settings
 from .feedback import DESCRIPTION as FEEDBACK_DESCRIPTION
@@ -112,6 +112,7 @@ class DeviceInfo(TypedDict):
     name: str
     brand: str | None  # null over MQTT, which only gives names
     device_class: str | None
+    note: NotRequired[str]  # only on the hub's own Matter device: what it is and that no activity uses it
 
 
 class CommandInfo(TypedDict):
@@ -174,11 +175,26 @@ async def sofabaton_list_activities() -> list[ActivityInfo]:
     return [{"name": n, "running": on} for n, on in await client().activities()]
 
 
+_MATTER_NOTE = "The hub's own Matter device (this X2 is linked to a Matter controller). No activity uses it."
+
+
+def _device_info(name: str, brand: str | None, device_class: str | None) -> DeviceInfo:
+    """One list_devices row. The Matter device is listed like any other and only marked (S-REST-MATTER)."""
+    info: DeviceInfo = {"name": name, "brand": brand, "device_class": device_class}
+    if (device_class or "").lower() == MATTER_DEVICE_CLASS:
+        info["note"] = _MATTER_NOTE
+    return info
+
+
 @mcp.tool(title="List devices", annotations=_READ)
 @tier("read")
 async def sofabaton_list_devices() -> list[DeviceInfo]:
-    """List the devices the hub controls."""
-    return [{"name": n, "brand": b, "device_class": c} for n, b, c in await client().devices()]
+    """List the devices the hub controls.
+
+    A device with device_class "matter" is the hub's own Matter device (an X2 linked to a Matter controller), not
+    something an activity controls: no activity uses it, and it carries a note saying so.
+    """
+    return [_device_info(n, b, c) for n, b, c in await client().devices()]
 
 
 @mcp.tool(title="List commands", annotations=_READ)
