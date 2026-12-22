@@ -59,7 +59,7 @@ checklist for confirming them on your hub.
 | Activities, buttons, macros, favorites           | yes              | yes             | yes                         | yes              |
 | A device's own commands                          | yes              | yes             | yes (not while the app is open) | no: the X2 doesn't list them over MQTT |
 | Find the remote                                  | yes              | yes             | yes                         | yes, with `SOFABATON_HUB_IP` (not while the app is open; unconfirmed: listen for it) |
-| Model and firmware                               | yes              | yes             | yes                         | no               |
+| Model and firmware                               | yes              | yes             | yes                         | the model once the hub answers; the firmware number after a `find_remote` with `SOFABATON_HUB_IP` |
 | Presses of buttons bound to a Wifi Device        | yes (HTTP)       | yes             | yes                         | yes (MQTT)       |
 | Live activity state (pushed by the hub)          | no               | no              | yes                         | yes              |
 | Control while the Sofabaton app is open          | no               | no              | yes: falls back to MQTT     | yes              |
@@ -548,6 +548,7 @@ hub; the rest are verified against the simulator only (details and sources in [P
 | `S-MQTT-SETTLE`        | low        | hardware-verified |
 | `S-DIRECT-CALL-ME`     | high       | hardware-verified |
 | `S-DIRECT-BANNER`      | high       | hardware-verified |
+| `S-DIRECT-FIRMWARE`    | medium     | simulator-only |
 | `S-DIRECT-FIND`        | high       | hardware-verified |
 | `S-DIRECT-LINGER`      | low        | simulator-only |
 | `S-DIRECT-EXCLUSIVE`   | medium     | simulator-only |

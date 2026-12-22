@@ -24,7 +24,8 @@ explain the reasoning behind non-obvious changes instead of only making them.
 - `src/sofabaton_mcp/mqtt.py`: `MqttHub`, one broker connection: reconnect, request/reply,
   pushed state, presses ring, settle window, and `hub_seen` (has the hub itself said anything)
 - `src/sofabaton_mcp/direct.py`: `DirectHub`, one short session on the hub's own TCP protocol
-  (CALL_ME, connect-back, banner, `FIND_REMOTE_X2`), for find_remote without a server
+  (CALL_ME, connect-back, banner, `FIND_REMOTE_X2`), for find_remote without a server. The banner also
+  gives the model and the firmware number; the client keeps both, and status never dials the hub for them
 - `src/sofabaton_mcp/client.py`: `SofabatonClient`: path choice per call (server in control mode,
   else MQTT), names -> ids per path, confirmation, capabilities/limitations, rate limits
 - `src/sofabaton_mcp/server.py`: MCP tools (`MCPServer` from `mcp` 2.x). `sofabaton_send_feedback` is the one tool

@@ -91,7 +91,7 @@ class Status(TypedDict):
     transition: str | None  # non-null while an X2's power macro may still be running (MQTT path)
     capabilities: list[str]
     limitations: list[str]  # what this hub can't do here, and what would enable it
-    firmware_version: int | None
+    firmware_version: int | None  # from the server, or (without one) the last find_remote's banner
     firmware_unsupported: bool | None  # both verdicts are sofabaton-x-server's; null without it
     firmware_outdated: bool | None
     server: ServerState | None
@@ -160,6 +160,9 @@ class SofabatonClient:
         self.volume_up_window = WindowLimit(settings.volume_up_limit, VOLUME_UP_WINDOW)
         # find_remote without a server. Settings only keep hub_ip when no server is configured.
         self.direct = DirectHub(settings.hub_ip, settings.direct_port) if settings.hub_ip else None
+        # From the last find_remote's banner. Never read just to fill in status: the hub serves one client at a
+        # time, so a session opened for that could get in the Sofabaton app's way.
+        self._direct_firmware: int | None = None
 
     @property
     def model(self) -> Model | None:
@@ -466,15 +469,23 @@ class SofabatonClient:
                 )
         elif reason := self._mqtt_reason():
             limits.append(f"MQTT unavailable: {reason}")
-        if self.api is None and self.direct is None:
+        if self.api is None and not self._model_may_use_mqtt():  # and a direct find_remote is for the X2 only
+            limits.append(f"No sofabaton-x-server: an {self.model} can only be controlled through sofabaton-x-server.")
+        elif self.api is None and self.direct is None:
             limits.append(
-                "No sofabaton-x-server: find_remote and firmware details are unavailable (no MQTT topic for them). "
-                "On an X2, setting SOFABATON_HUB_IP enables find_remote over the hub's own protocol."
+                "No sofabaton-x-server: find_remote and the firmware version are unavailable (no MQTT topic for "
+                "them). On an X2, setting SOFABATON_HUB_IP enables find_remote over the hub's own protocol, which "
+                "reads the firmware version too."
             )
         elif self.api is None:
+            firmware = (
+                "firmware_version is unknown until a find_remote reads it from the hub"
+                if self._direct_firmware is None
+                else "whether this firmware is outdated is unknown"
+            )
             limits.append(
-                "No sofabaton-x-server: firmware details are unavailable. find_remote goes to the hub directly, which "
-                "works only while the Sofabaton app is closed, and the hub doesn't confirm it (listen for the beep)."
+                f"No sofabaton-x-server: {firmware}. find_remote goes to the hub directly, which works only while "
+                "the Sofabaton app is closed, and the hub doesn't confirm it (listen for the beep)."
             )
         elif not server_ok:
             limits.append(f"sofabaton-x-server: {sv.error if sv and sv.error else 'no session with the hub'}")
@@ -523,7 +534,7 @@ class SofabatonClient:
             }
         running: str | None = None
         via: Path | None = None
-        firmware: int | None = None
+        firmware: int | None = self._direct_firmware
         unsupported: bool | None = None
         outdated: bool | None = None
         try:
@@ -959,6 +970,8 @@ class SofabatonClient:
                 self._set_model(exc.model)
             raise
         self._set_model(session.model)
+        if session.firmware is not None:
+            self._direct_firmware = session.firmware
         return Outcome(
             True,
             "direct",

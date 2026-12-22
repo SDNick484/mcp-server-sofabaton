@@ -284,12 +284,13 @@ async def _direct_check(direct: DirectHub, report: Report) -> None:
     except SofabatonError as exc:
         report.checks.append(Check("direct", False, "the hub didn't complete a direct session", str(exc)))
         return
+    firmware = "unknown" if session.firmware is None else session.firmware
     report.checks.append(
         Check(
             "direct",
             True,
-            f"{session.model} connected back in {session.connect_s:.2f}s and sent its banner: find_remote will work "
-            "directly (while the Sofabaton app is closed)",
+            f"{session.model} connected back in {session.connect_s:.2f}s and sent its banner (firmware {firmware}): "
+            "find_remote will work directly (while the Sofabaton app is closed)",
         )
     )
 

@@ -5,7 +5,8 @@ mistake there can't be mirrored here and go unnoticed. What it does, and what
 the X2 did on 2026-10-27:
 
   UDP CALL_ME (0x0CC3)       -> connect back over TCP to the address and port in it
-  TCP REQ_BANNER (0x0001)    -> a banner (0x1502 on an X2), starting with the MAC
+  TCP REQ_BANNER (0x0001)    -> a banner (0x1502 on an X2), starting with the MAC,
+                                 with the firmware number at offset 12
   TCP FIND_REMOTE_X2 (0x0323)-> the remote beeps; no reply at all
 
 `busy=True` plays a hub whose session someone else holds: it ignores CALL_ME.
@@ -43,10 +44,11 @@ class _Udp(asyncio.DatagramProtocol):
 
 
 class FakeDirectHub:
-    def __init__(self, state: FakeHubState, *, model: str = "X2", busy: bool = False) -> None:
+    def __init__(self, state: FakeHubState, *, model: str = "X2", busy: bool = False, firmware: int = 9) -> None:
         self.state = state
         self.model = model
         self.busy = busy
+        self.firmware = firmware
         self.connected = False
         self.call_mes: list[bytes] = []
         self.received: list[bytes] = []  # every TCP frame we got, raw
@@ -80,8 +82,11 @@ class FakeDirectHub:
                     if raw == b"\xa5\x5a\x00\x01\x00":  # REQ_BANNER
                         mac = bytes.fromhex(self.state.mac)
                         body = b"\xa5\x5a" + _BANNER_OPCODE[self.model]
-                        # Opcode-hi is the payload length: 21 bytes on the X2, as recorded.
-                        payload = (mac + b"\x00\x03\x20\x22\x11\x20\x09" + b"X2 HUB").ljust(body[2], b"\x00")
+                        # Opcode-hi is the payload length: 21 bytes on the X2, as recorded. The layout is
+                        # sofabaton-x's: MAC (6), 00, hardware code, production date (4, BCD), firmware (offset
+                        # 12, ASSUMPTION S-DIRECT-FIRMWARE), two flag bytes, then the name.
+                        ident = b"\x00\x03\x20\x22\x11\x20" + bytes([self.firmware]) + b"\x00\x00"
+                        payload = (mac + ident + b"X2 HUB").ljust(body[2], b"\x00")
                         writer.write(body + payload + _sum8(body + payload))
                         await writer.drain()
                     elif raw == b"\xa5\x5a\x03\x23\x00\x00\x08\x2d":  # FIND_REMOTE_X2: beep, say nothing

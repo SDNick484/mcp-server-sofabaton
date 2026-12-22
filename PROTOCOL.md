@@ -34,7 +34,7 @@ where it depends on the claim, `doctor` lists the unconfirmed ones, and
 | Remote buttons, macros, favorites                | yes                  | yes             | yes                  | yes ¹            |
 | A device's own commands                          | yes                  | yes             | yes (not while the app is open) | no ³ |
 | Find the remote                                | yes                      | yes             | yes (not while the app is open) | with `SOFABATON_HUB_IP` ² |
-| Model, firmware, MAC                           | yes                      | yes             | yes                  | no               |
+| Model, firmware, MAC                           | yes                      | yes             | yes                  | model once it answers; firmware number with `SOFABATON_HUB_IP`, after a `find_remote` (`S-DIRECT-FIRMWARE`) |
 | Wifi Device presses (`get_recent_presses`)     | yes (HTTP callback)      | yes             | yes                  | yes (`<MAC>/up`) |
 | Live activity state (pushed early in the macro) | no                      | no              | yes                  | yes              |
 | Control while the Sofabaton app is open        | no                       | no              | yes (falls back to MQTT) | yes          |
@@ -119,6 +119,7 @@ the sum of the bytes before it ([M] `frame-format.md`).
 | ---- | ----- | ----- | -- | ---------- |
 | UDP to hub:8102 | `CALL_ME` `0x0CC3`: 6 zero bytes, our IPv4, our TCP port | Repeated every 2 s until the hub connects back to that port over TCP | `S-DIRECT-CALL-ME` | high (seen) |
 | TCP | `REQ_BANNER` `0x0001` | Answered with a banner: `0x1502` X2, `0x1D02` X1S, `0x1A02` X1; payload starts with the MAC (never logged) | `S-DIRECT-BANNER` | high (seen on X2) |
+| (same banner) | payload offset 12, one byte: the firmware number | Read only from a payload of 15 bytes or more, as [L] 0.2.9 does (`record_banner_payload`). A comment in [L]'s `hub_versions.py` says "byte 6" for the same value; not settled here | `S-DIRECT-FIRMWARE` | medium |
 | TCP | `FIND_REMOTE_X2` `0x0323` `00 00 08` | The remote beeps. **No reply**, so it can't be confirmed | `S-DIRECT-FIND` | high (seen) |
 | TCP | (hang up after 1 s) | Our choice; the probe that worked held ~4 s | `S-DIRECT-LINGER` | low |
 

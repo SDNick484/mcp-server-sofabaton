@@ -5,6 +5,7 @@
 ### Added
 
 - `sofabaton_get_status` reports `firmware_version` and `firmware_unsupported` (null when unknown). When sofabaton-x-server says the firmware is unsupported, status adds a limitation and `doctor` a warning to update the hub in the Sofabaton app. Nothing is disabled or refused.
+- Without a server, the firmware number comes from the banner of a direct session (`SOFABATON_HUB_IP`): `doctor` prints it, and status reports it as `firmware_version` after a successful `find_remote`. Status never opens a session to read it. Where the number sits in the banner is a new assumption, `S-DIRECT-FIRMWARE`, not yet checked on hardware.
 
 ### Changed
 
