@@ -120,8 +120,24 @@ the sum of the bytes before it ([M] `frame-format.md`).
 | UDP to hub:8102 | `CALL_ME` `0x0CC3`: 6 zero bytes, our IPv4, our TCP port | Repeated every 2 s until the hub connects back to that port over TCP | `S-DIRECT-CALL-ME` | high (seen) |
 | TCP | `REQ_BANNER` `0x0001` | Answered with a banner: `0x1502` X2, `0x1D02` X1S, `0x1A02` X1; payload starts with the MAC (never logged) | `S-DIRECT-BANNER` | high (seen on X2) |
 | (same banner) | payload offset 12, one byte: the firmware number | Read only from a payload of 15 bytes or more, as [L] 0.2.9 does (`record_banner_payload`). A comment in [L]'s `hub_versions.py` says "byte 6" for the same value; not settled here | `S-DIRECT-FIRMWARE` | medium |
-| TCP | `FIND_REMOTE_X2` `0x0323` `00 00 08` | The remote beeps. **No reply**, so it can't be confirmed | `S-DIRECT-FIND` | high (seen) |
+| TCP | `X2_REMOTE_LIST` `0x012E` `00` | Read-only: the hub answers with the rows it has stored for its paired devices (layout below), without polling the remotes. Payload `01` polls them (about 3 s) and is never sent | `S-DIRECT-PAIRED` | medium (not seen) |
+| TCP | `FIND_REMOTE_X2` `0x0323` + 3 bytes | The three bytes are a bit field: byte 2 holds the remotes (`08` remote 1, `10`, `20`, `40`, `80` remotes 2 to 5), OR-ed over every remote row of the list. `00 00 08` (remote 1, what was recorded) when the list names no remote or isn't read in 2 s. The remote beeps. **No reply**, so it can't be confirmed | `S-DIRECT-FIND` (`00 00 08`), `S-DIRECT-PAIRED` (the rest) | high (seen) for `00 00 08`; medium for the rest |
 | TCP | (hang up after 1 s) | Our choice; the probe that worked held ~4 s | `S-DIRECT-LINGER` | low |
+
+`S-DIRECT-PAIRED` (medium, not seen on a real X2 by this server): the list's rows are family `0x2F` frames
+(opcode `0x332F`, 51 bytes on the bench of [L] 0.2.9, `remote_sync_frames.py`). Offsets into the payload, the
+checksum stripped: `[0]` row number (from 1), `[1]` row count (the last row has `[0] == [1]`), `[4]` a remote's
+bit (`[3]` a repeater's, `[2]` a single-button RF device's; which one is set depends on `[12]`), `[12]` the row
+type (0 remote, 1 repeater, 2 single-button RF), `[21:]` the name. Only these offsets are read; the remote's own
+MAC (`[15:21]`) is never read, logged or returned. A row shorter than 21 bytes, or numbered 0 or past its count,
+is skipped. A family-`0x03` status frame with first byte `0x07` means nothing is paired, and `0x11` that the hub is
+updating a remote; both end the read. Only a row of type 0 whose bit is exactly one of the five remote bits adds
+to the target: repeaters and RF devices add nothing, and an odd bit is not guessed at (the library ORs any remote
+row's bit). The list is read for every find, since a session lasts one call; the read waits at most 2 s, and
+whatever it yields, the find frame is still sent, with `00 00 08` as the last resort.
+
+Nothing else is sent: `direct.py` keeps `ALLOWED_OPCODES` (`CALL_ME`, `REQ_BANNER`, `X2_REMOTE_LIST`,
+`FIND_REMOTE_X2`), and `send_frame()` refuses any other opcode.
 
 `S-DIRECT-EXCLUSIVE` (medium, inferred): the hub serves one client, and ignores `CALL_ME` while
 the app or a proxy holds it, so a direct session can't disturb the app; it just times out. [M]

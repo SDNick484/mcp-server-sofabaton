@@ -238,13 +238,30 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     ),
     Assumption(
         "S-DIRECT-FIND",
-        "On an X2, FIND_REMOTE_X2 (0x0323, payload 00 00 08) after the banner makes the remote beep. The hub sends no "
-        "reply, so nothing confirms it but the sound.",
+        "On an X2, FIND_REMOTE_X2 (0x0323, three bytes) after the banner makes the addressed remotes beep. The hub "
+        "sends no reply, so nothing confirms it but the sound.",
         "[M] opcodes.md; [L] x1_proxy.find_remote (sends it and waits for nothing)",
         "high",
         status="hardware-verified",
-        note=_HW_2026_10_27 + ": the remote beeped; no frame came back in the 4 s the probe waited, and the hub kept "
-        "the connection open. The X2's MQTT link stayed connected (get_status right after).",
+        note=_HW_2026_10_27 + ": the fixed payload 00 00 08 (remote 1) made that remote beep; no frame came back in "
+        "the 4 s the probe waited, and the hub kept the connection open. The X2's MQTT link stayed connected "
+        "(get_status right after). Which remotes other payloads address is S-DIRECT-PAIRED, not seen.",
+    ),
+    Assumption(
+        "S-DIRECT-PAIRED",
+        "On an X2, X2_REMOTE_LIST (0x012E, payload 00) is answered with its paired-device list rows, family 0x2F "
+        "(opcode 0x332F, 51 bytes), without polling the remotes: [0] row number from 1, [1] row count (the last row "
+        "has [0] == [1]), [4] a remote's bit, [12] the row type (0 remote, 1 repeater, 2 single-button RF device); "
+        "with nothing paired, a family-0x03 status frame whose first byte is 0x07, and 0x11 while the hub updates a "
+        "remote. The find target is a bit field: byte 2 holds the remotes (0x08 remote 1, 0x10, 0x20, 0x40, 0x80 "
+        "remotes 2 to 5), so FIND_REMOTE_X2 with the OR of every remote row's bit makes every paired remote beep. "
+        "Without a remote row, or if the list isn't read within 2 s, 00 00 08 is sent as before.",
+        "[L] 0.2.9 proxy_x2_remotes.py (_x2_find_remote_target, read_x2_paired_devices) and remote_sync_frames.py "
+        "(parse_x2_paired_row, x2_target); its changelog 0.2.6 says a fixed target reached only the first remote slot",
+        "medium",
+        note="Not seen on a real X2 by this server: neither the request, nor its rows, nor a second remote. Only a "
+        "row whose type is 0 and whose bit is exactly one of the five remote bits counts (the library ORs any "
+        "remote row's bit). HARDWARE_VALIDATION.md step 8a.",
     ),
     Assumption(
         "S-DIRECT-LINGER",

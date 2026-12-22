@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- `sofabaton_find_remote` without a server (`SOFABATON_HUB_IP`) now makes every remote paired with the X2 beep, not only remote 1. It reads the hub's paired-device list first (`X2_REMOTE_LIST`, payload `00`, a read-only request that doesn't poll the remotes) and addresses the remotes in it; with no remote on the list, no answer within 2 s, or an unreadable row, it sends `00 00 08` (remote 1) as before, so the list can never make the call fail. The result's `sent` and `doctor` say which remotes were addressed and why. The opcode allow-list in `direct.py` is now explicit and tested. New assumption `S-DIRECT-PAIRED` (simulator-only); the request and its rows have not been seen on a real X2. HARDWARE_VALIDATION.md step 8a.
 - An X1 or X1S configured with both `SOFABATON_URL` and `SOFABATON_MQTT_MAC` no longer claims `live_activity_state` and `control_while_app_open` for a moment after startup. The hub's model now rules MQTT out as soon as any call learns it, and errors say the hub is an X1S instead of blaming the broker connection.
 
 ## [0.5.0] - 2026-12-04

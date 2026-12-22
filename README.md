@@ -90,7 +90,8 @@ Claude ──► mcp-server-sofabaton ──┬──► sofabaton-x-server ─�
   it keeps working while the app holds it.
 - **Directly, for one thing (X2, no server).** Finding the remote has no MQTT topic, so with
   `SOFABATON_HUB_IP` set and no server, `sofabaton_find_remote` opens a short session on the hub's own
-  protocol, sends the one frame, and hangs up. Nothing else goes that way.
+  protocol, reads the hub's list of paired remotes (read-only), sends the find frame to every remote on it (to
+  remote 1 if the list names none), and hangs up. Nothing else goes that way.
 
 With both configured, each call uses the server when it's in control mode and MQTT otherwise.
 Names are resolved on whichever path is used, so ids never cross from one to the other.
@@ -166,12 +167,13 @@ SOFABATON_HUB_IP=192.168.1.25        # optional: find_remote without a server
 **Finding the remote without a server.** No MQTT topic makes the remote beep, but the hub's own
 TCP protocol (the one the Sofabaton app speaks) does. With `SOFABATON_HUB_IP` set and no
 `SOFABATON_URL`, `sofabaton_find_remote` sends the hub a `CALL_ME` on UDP 8102, the hub connects back to
-this machine on TCP `SOFABATON_DIRECT_PORT`, and one find-remote frame goes over that session,
+this machine on TCP `SOFABATON_DIRECT_PORT`, and a read-only request for its paired remotes and one
+find-remote frame, addressed to every remote on that list (remote 1 if it names none), go over that session,
 nothing else. Three things follow from how the hub works. It serves one client at a time, so
 this works only while the Sofabaton app is closed (otherwise the hub doesn't connect back and the
 tool says so). The hub must be able to reach this machine on that port. And the hub doesn't
 acknowledge the frame, so the result says *sent*, and the beep is the confirmation. `doctor`
-checks the session without the find-remote frame, so it stays quiet. `SOFABATON_HUB_IP` is
+checks the session without the find-remote frame, so it stays quiet, and says which remotes a find would address. `SOFABATON_HUB_IP` is
 ignored when a server is configured: the server holds the hub's session and finds the remote itself.
 
 ## First contact
@@ -550,6 +552,7 @@ hub; the rest are verified against the simulator only (details and sources in [P
 | `S-DIRECT-BANNER`      | high       | hardware-verified |
 | `S-DIRECT-FIRMWARE`    | medium     | simulator-only |
 | `S-DIRECT-FIND`        | high       | hardware-verified |
+| `S-DIRECT-PAIRED`      | medium     | simulator-only |
 | `S-DIRECT-LINGER`      | low        | simulator-only |
 | `S-DIRECT-EXCLUSIVE`   | medium     | simulator-only |
 

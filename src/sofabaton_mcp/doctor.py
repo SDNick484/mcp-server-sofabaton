@@ -6,8 +6,9 @@
   mqtt     (if configured; X2 only) broker login, the X2 answering an activity
            list request on its MAC's topics, live state known
   direct   (if SOFABATON_HUB_IP is set) a session over the hub's own TCP protocol:
-           CALL_ME, the hub's connect-back, its banner. No find-remote frame, so
-           the remote stays quiet
+           CALL_ME, the hub's connect-back, its banner, its paired-remote list
+           (read-only), and which remotes find_remote would address. No
+           find-remote frame, so the remote stays quiet
   listen   (--listen N) print every message under activity/#, device/# and +/up
            for N seconds: press keys on the remote and watch what the X2 sends
 
@@ -278,7 +279,7 @@ async def listen(settings: Settings, seconds: float, factory: ClientFactory | No
 
 
 async def _direct_check(direct: DirectHub, report: Report) -> None:
-    """Connect and read the banner, without the find-remote frame: proves find_remote's path, silently."""
+    """Connect and read the banner and paired list, without the find frame: proves find_remote's path, silently."""
     try:
         session = await direct.identify()
     except SofabatonError as exc:
@@ -290,7 +291,8 @@ async def _direct_check(direct: DirectHub, report: Report) -> None:
             "direct",
             True,
             f"{session.model} connected back in {session.connect_s:.2f}s and sent its banner (firmware {firmware}): "
-            "find_remote will work directly (while the Sofabaton app is closed)",
+            "find_remote will work directly (while the Sofabaton app is closed)"
+            + (f"; it would address {session.target.describe()}" if session.target else ""),
         )
     )
 
