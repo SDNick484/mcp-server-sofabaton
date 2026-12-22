@@ -60,7 +60,7 @@ class FakeDirectHub:
         loop = asyncio.get_running_loop()
         transport, _ = await loop.create_datagram_endpoint(lambda: _Udp(self), local_addr=("127.0.0.1", 0))
         self._transport = transport
-        self.port = transport.get_extra_info("sockname")[1]
+        self.port = int(transport.get_extra_info("sockname")[1])
         return self.port
 
     async def stop(self) -> None:
