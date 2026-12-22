@@ -250,12 +250,12 @@ app on every phone and tablet.
 
 ```sh
 export SOFABATON_HUB_IP=<the X2's IP>            # your router's client list
-mcp-server-sofabaton doctor                      # expect: OK direct  X2 connected back in 0.xxs ... (firmware <n>)
-mcp-server-sofabaton call find_remote            # the remote beeps; "via": "direct"
+mcp-server-sofabaton doctor                      # expect: OK direct  X2 connected back in 0.xxs ... (firmware <n>); it would address remote 1, from the hub's paired list
+mcp-server-sofabaton call find_remote -v         # the remote beeps; "via": "direct"; "sent" ends with the target and where it came from
 ```
 
-`doctor` opens the session and reads the banner but sends no find-remote frame, so the remote
-stays quiet. If it says the hub didn't connect back and the app is closed, check that the hub can
+`doctor` opens the session, reads the banner and the paired-remote list (a read-only request that
+doesn't poll the remotes) but sends no find-remote frame, so the remote stays quiet. If it says the hub didn't connect back and the app is closed, check that the hub can
 reach this machine on TCP 8200 (firewall; a container needs host networking). If something else
 uses 8200, set `SOFABATON_DIRECT_PORT`.
 
@@ -264,6 +264,8 @@ uses 8200, set `SOFABATON_DIRECT_PORT`.
 | `doctor`                                                                                      | `OK direct`, `X2`, a connect time under a second | S-DIRECT-CALL-ME, S-DIRECT-BANNER |
 | `doctor`'s firmware number (below)                                                            | The same as the Sofabaton app shows            | S-DIRECT-FIRMWARE    |
 | `call find_remote`                                                                            | The remote beeps; the result says it's unconfirmed | S-DIRECT-FIND, S-DIRECT-LINGER |
+| `doctor`, then `call find_remote -v` (one remote paired)                                      | `doctor` says `would address remote N, from the hub's paired list`; `sent` ends `03 23 00 00 <bit>` with the same remote, and that remote beeps (a fallback line, `remote 1 only: the fixed fallback, ...`, instead means the list gave no remote: send back the output) | S-DIRECT-PAIRED |
+| Optional, with a second remote paired: `doctor`, then `call find_remote -v`                   | `would address remotes 1, 2, from the hub's paired list`; `sent` ends `03 23 00 00 18` (or the bits of whichever slots they hold) and both remotes beep | S-DIRECT-PAIRED |
 | `call get_status` right after                                                                 | `"mqtt": {"connected": true, ...}`             | S-DIRECT-FIND (the MQTT link survives) |
 | Open the Sofabaton app, leave it open, then `call find_remote`                               | Refused after ~10 s: `didn't connect back ... close the Sofabaton app`, and the app keeps working | S-DIRECT-EXCLUSIVE |
 
@@ -275,6 +277,19 @@ there disagrees with it, so check it against the app:
 2. Then open the app and find the hub's firmware version. Compare the two.
 3. Record both numbers in the assumption's `note`: `hardware-verified` if they match (say how the app
    writes it, if it isn't a plain number), `hardware-contradicted` if they don't. Close the app again.
+
+**S-DIRECT-PAIRED:** the paired-list request and its rows are from sofabaton-x's code and have not been
+seen on a real X2 by this server. Pair state decides what to expect:
+
+1. With the Sofabaton app closed, run `doctor` and read `would address ...`. If the remote is in slot 1 it
+   says `remote 1`; a remote in another slot should say that slot's number, which the app's remote list shows.
+2. Run `call find_remote -v`. The last `sent` line's three bytes should be `00 00 08` for remote 1, `00 00 10`
+   for remote 2, and so on up to `00 00 80`. The remote that line names beeps. A repeater paired with the hub must
+   not change the bytes.
+3. If it says `the fixed fallback` although a remote is paired, or `cut short`, or the wrong remote beeps, record
+   what `doctor` and `sent` said and the hub's firmware in the assumption's `note`; do not change the rows' layout
+   in the code without a capture. `hardware-verified` once the right remote beeps (and, for the optional row, both do);
+   `hardware-contradicted` if the list is answered but a remote in a slot other than 1 stays silent.
 
 **S-DIRECT-LINGER:** `find_remote` hangs up 1 s after the frame (the probe that first worked
 held on for about 4 s). If `call find_remote` reports success but the remote stays silent while
@@ -353,6 +368,7 @@ something odd, the tool descriptions are what to fix.
 | `S-DIRECT-BANNER`      | 8a     | high              | yes for the X2 (seen 2026-10-27: 0x1502)         |
 | `S-DIRECT-FIRMWARE`    | 8a     | medium            | yes: compare with the version in the app         |
 | `S-DIRECT-FIND`        | 8a     | high              | yes (seen 2026-10-27: beeped, no reply)          |
+| `S-DIRECT-PAIRED`      | 8a     | medium            | yes: the remote in its slot beeps; a second paired remote is optional |
 | `S-DIRECT-LINGER`      | 8a     | low               | yes                                              |
 | `S-DIRECT-EXCLUSIVE`   | 8a     | medium            | yes                                              |
 

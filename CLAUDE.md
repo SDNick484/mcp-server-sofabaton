@@ -24,7 +24,7 @@ explain the reasoning behind non-obvious changes instead of only making them.
 - `src/sofabaton_mcp/mqtt.py`: `MqttHub`, one broker connection: reconnect, request/reply,
   pushed state, presses ring, settle window, and `hub_seen` (has the hub itself said anything)
 - `src/sofabaton_mcp/direct.py`: `DirectHub`, one short session on the hub's own TCP protocol
-  (CALL_ME, connect-back, banner, `FIND_REMOTE_X2`), for find_remote without a server. The banner also
+  (CALL_ME, connect-back, banner, the paired-remote list, `FIND_REMOTE_X2` to those remotes), for find_remote without a server. The banner also
   gives the model and the firmware number; the client keeps both, and status never dials the hub for them
 - `src/sofabaton_mcp/client.py`: `SofabatonClient`: path choice per call (server in control mode,
   else MQTT), names -> ids per path, confirmation, capabilities/limitations, rate limits
@@ -71,8 +71,9 @@ explain the reasoning behind non-obvious changes instead of only making them.
   `test_openapi_contract` pins it to exactly the four free control routes.
 - **MQTT: only the topics in `protocol.py`.** Adding one means a PROTOCOL.md row, an
   assumption, a fake-X2 handler and a test.
-- **Direct: only find-remote.** `direct.py` sends `CALL_ME`, `REQ_BANNER` and `FIND_REMOTE_X2`,
-  nothing else: the same protocol edits and erases the hub. It's used only with no server
+- **Direct: only find-remote.** `direct.py` sends `CALL_ME`, `REQ_BANNER`, `X2_REMOTE_LIST` (payload `00`:
+  a read of the stored paired list, never `01`, which polls the remotes) and `FIND_REMOTE_X2`, nothing else
+  (`ALLOWED_OPCODES`; `test_direct` fails if that grows): the same protocol edits and erases the hub. It's used only with no server
   configured (the server holds the hub's one session), only for an X2 banner, one session at a
   time. The hub doesn't acknowledge the find frame, so don't report it as confirmed.
 - **Ids never cross transports.** Resolve names on the path you'll use (`S-MQTT-IDS`); the tests
