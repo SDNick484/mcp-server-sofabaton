@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `sofabaton_get_status` reports `firmware_version` and `firmware_unsupported` (null when unknown). When sofabaton-x-server says the firmware is unsupported, status adds a limitation and `doctor` a warning to update the hub in the Sofabaton app. Nothing is disabled or refused.
+
 ### Changed
 
 - **Behaviour change in MQTT-only setups:** `model` in `sofabaton_get_status` is null until the hub answers, instead of always "X2". A connected broker no longer counts as a hub: until a live message arrives on one of the hub's topics, the MQTT capabilities are left out and a limitation says what to check (the MAC, the hub's MQTT link, that it's an X2). With an X2 there, the first status call already reports it, since that call's own activity list request gets the answer. Tool calls are never held back meanwhile, and once a hub has been heard it counts for the life of the process. The fallback `hub_name` has no "X2 " prefix while the model is unknown.

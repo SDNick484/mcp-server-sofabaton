@@ -91,6 +91,8 @@ class Status(TypedDict):
     transition: str | None  # non-null while an X2's power macro may still be running (MQTT path)
     capabilities: list[str]
     limitations: list[str]  # what this hub can't do here, and what would enable it
+    firmware_version: int | None
+    firmware_unsupported: bool | None  # both verdicts are sofabaton-x-server's; null without it
     firmware_outdated: bool | None
     server: ServerState | None
     mqtt: MqttState | None
@@ -521,6 +523,8 @@ class SofabatonClient:
             }
         running: str | None = None
         via: Path | None = None
+        firmware: int | None = None
+        unsupported: bool | None = None
         outdated: bool | None = None
         try:
             via = await self._control_path(recover=False)
@@ -536,10 +540,19 @@ class SofabatonClient:
         if st and st["hub_connected"] and self.api is not None:
             try:
                 info = await self.api.info(await self.hub_id())
-                outdated = info["firmware_outdated"]
+                # .get(): the schema doesn't require the verdicts, and status must not fail over one.
+                firmware = info.get("firmware_version")
+                unsupported = info.get("firmware_unsupported")
+                outdated = info.get("firmware_outdated")
                 self.hub_name = info["name"] or self.hub_name
             except SofabatonError as exc:  # identity is nice-to-have; don't fail status over it
                 log.info("hub info unavailable: %s", exc)
+        if unsupported:
+            # A warning only: upstream's floor mainly protects hub editing, which this server doesn't do.
+            limits.append(
+                f"The hub's firmware ({firmware}) is older than sofabaton-x-server supports: update it in the "
+                "Sofabaton app. Commands are still sent."
+            )
         transition = None
         if self._mqtt_ok() and (left := self._mqtt_hub().settling_for(self.settings.settle_s)) > 0 and via == "mqtt":
             transition = f"power macro may still be running (presses wait {left:.0f}s more)"
@@ -551,6 +564,8 @@ class SofabatonClient:
             "transition": transition,
             "capabilities": caps,
             "limitations": limits,
+            "firmware_version": firmware,
+            "firmware_unsupported": unsupported,
             "firmware_outdated": outdated,
             "server": server,
             "mqtt": mqtt,

@@ -75,11 +75,44 @@ async def test_x1_family_is_fully_supported_over_rest_and_says_mqtt_is_x2_only(m
     assert outcome.changed and name == "Listen to Music"
 
 
+async def test_status_reports_the_firmware(make):
+    st = await make().status()
+    assert (st["firmware_version"], st["firmware_unsupported"], st["firmware_outdated"]) == (300, False, False)
+    assert not any("firmware" in lim for lim in st["limitations"])
+
+
+async def test_unsupported_firmware_is_a_warning_and_nothing_more(make, fake):
+    """The floors mostly protect hub editing, which this server doesn't do: say so, but keep working."""
+    supported = (await make().status())["capabilities"]
+    fake.firmware_unsupported = True
+    c = make()
+    st = await c.status()
+    assert st["firmware_unsupported"] is True and st["capabilities"] == supported
+    assert any("firmware" in lim and "update it in the Sofabaton app" in lim for lim in st["limitations"])
+    outcome, _ = await c.start_activity("Watch Shield")
+    assert outcome.changed
+
+
+async def test_a_server_that_leaves_the_firmware_verdicts_out(make, monkeypatch):
+    """Both verdicts are optional in the server's schema, so a missing one is unknown, not a crash."""
+    real = ServerAPI.info
+
+    async def without(self, hub):
+        info = await real(self, hub)
+        return {k: v for k, v in info.items() if k not in ("firmware_unsupported", "firmware_outdated")}
+
+    monkeypatch.setattr(ServerAPI, "info", without)
+    st = await make().status()
+    assert (st["firmware_version"], st["firmware_unsupported"], st["firmware_outdated"]) == (300, None, None)
+    assert st["hub_name"] == "Living Room X2"
+
+
 async def test_status_without_a_hub_session(make, fake):
     fake.hub_connected = False
     fake.mode = "disconnected"
     st = await make().status()
     assert st["via"] is None and st["running_activity"] is None and st["capabilities"] == []
+    assert st["firmware_version"] is None and st["firmware_unsupported"] is None
     assert st["server"] is not None and st["server"]["hub_connected"] is False
     assert ("GET", f"/hubs/{HUB}/info") not in fake.requests
 

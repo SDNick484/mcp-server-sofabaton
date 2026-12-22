@@ -59,6 +59,7 @@ class FakeServer:
         self.posts: list[tuple[str, Any]] = []
         self.requests: list[tuple[str, str]] = []
         self.unreachable = False
+        self.firmware_unsupported = False  # below the floor sofabaton-x supports
         self.claimed = True  # an admin account exists (False: anyone on the LAN may write)
         self.app = Starlette(routes=[Route(API + "/{path:path}", self._route, methods=["GET", "POST"])])
 
@@ -133,8 +134,8 @@ class FakeServer:
                 "catalog_ready": True,
                 "firmware_version": 300,
                 "firmware_min_supported": 200,
-                "firmware_unsupported": False,
-                "firmware_outdated": False,
+                "firmware_unsupported": self.firmware_unsupported,
+                "firmware_outdated": self.firmware_unsupported,  # the recommended floor is never the lower one
             }
             return JSONResponse({"hub_id": self.hub_id, "enabled": True, "status": status})
         if not self.hub_connected:
@@ -151,8 +152,8 @@ class FakeServer:
                     "production_batch": "B1",
                     "firmware_min_supported": 200,
                     "firmware_min_recommended": 250,
-                    "firmware_unsupported": False,
-                    "firmware_outdated": False,
+                    "firmware_unsupported": self.firmware_unsupported,
+                    "firmware_outdated": self.firmware_unsupported,
                 }
             )
         if sub == "/activities":

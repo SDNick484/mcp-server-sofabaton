@@ -385,7 +385,8 @@ switches to MQTT. (Output from `simulate`, trimmed.)
   {"model": "X2", "via": "server", "running_activity": null, "transition": null,
    "capabilities": ["catalog", "activities", "buttons", "commands", "presses", "find_remote",
                     "hub_info", "live_activity_state", "control_while_app_open"],
-   "limitations": [], ...}
+   "limitations": [], "firmware_version": 300, "firmware_unsupported": false,
+   "firmware_outdated": false, ...}
 
 > sofabaton_start_activity {"activity": "Watch Shield"}
   {"outcome": "done", "detail": "Start Watch Shield", "via": "server",

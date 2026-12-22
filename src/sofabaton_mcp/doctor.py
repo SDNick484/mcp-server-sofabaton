@@ -143,7 +143,11 @@ async def _server_checks(
                 f"{info['model']} '{info['name']}', firmware {info['firmware_version']}, MAC {mac or 'unknown'}",
             )
         )
-        if info["firmware_outdated"]:
+        if info.get("firmware_unsupported"):
+            report.warnings.append(
+                "sofabaton-x-server doesn't support the hub's firmware, it's too old; update it in the Sofabaton app."
+            )
+        elif info.get("firmware_outdated"):
             report.warnings.append(
                 "The hub's firmware is older than sofabaton-x-server recommends; update it in the Sofabaton app."
             )

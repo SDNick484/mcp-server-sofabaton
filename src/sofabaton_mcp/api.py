@@ -75,7 +75,8 @@ class HubInfo(TypedDict):
     name: str | None
     mac: str | None
     firmware_version: int | None
-    firmware_outdated: bool
+    firmware_unsupported: bool  # below the floor sofabaton-x works with (the server knows the floors, we don't)
+    firmware_outdated: bool  # below the version it recommends
 
 
 class Activity(TypedDict):

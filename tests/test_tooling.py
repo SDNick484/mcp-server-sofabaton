@@ -81,6 +81,14 @@ async def test_doctor_warns_when_the_server_is_unclaimed(fake):
     assert report.ok and any("unclaimed" in w for w in report.warnings)
 
 
+async def test_doctor_warns_about_unsupported_firmware_once(fake):
+    fake.firmware_unsupported = True  # which is always outdated too: one warning, the stronger one
+    report = await doctor(fake)
+    assert report.ok
+    [w] = [w for w in report.warnings if "firmware" in w]
+    assert "doesn't support" in w and "update it in the Sofabaton app" in w
+
+
 async def test_doctor_without_a_hub_session(fake):
     fake.hub_connected = False
     fake.mode = "disconnected"
