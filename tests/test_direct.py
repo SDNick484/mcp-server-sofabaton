@@ -20,7 +20,7 @@ from sofabaton_mcp import server
 from sofabaton_mcp.api import SofabatonError
 from sofabaton_mcp.client import SofabatonClient
 from sofabaton_mcp.config import MqttSettings, Settings, load_settings
-from sofabaton_mcp.direct import OP_FIND_REMOTE_X2, Deframer, DirectHub, call_me, frame
+from sofabaton_mcp.direct import OP_FIND_REMOTE_X2, Deframer, DirectHub, banner_firmware, call_me, frame
 from sofabaton_mcp.doctor import run_doctor
 from sofabaton_mcp.sim.fake_direct import FakeDirectHub
 from sofabaton_mcp.sim.hub_state import Executed
@@ -60,6 +60,20 @@ def test_deframer_splits_resyncs_and_drops_bad_checksums():
     assert out == [(0x0140, b"\x00"), (0x0103, b"\x07")]
 
 
+@pytest.mark.parametrize(
+    ("payload", "firmware"),
+    [
+        # MAC, 00, hardware code, production date, firmware, two flag bytes, name. ASSUMPTION S-DIRECT-FIRMWARE
+        ("02ab34cd56ef 0003 20221120 2a 0000 583220485542", 42),
+        ("02ab34cd56ef 0003 20221120 2a 0000", 42),  # 15 bytes: the least sofabaton-x accepts
+        ("02ab34cd56ef 0003 20221120 2a 00", None),  # 14: not the header we know, so don't read it
+        ("", None),
+    ],
+)
+def test_firmware_from_a_banner_payload(payload, firmware):
+    assert banner_firmware(bytes.fromhex(payload)) == firmware
+
+
 # --- sessions against the fake hub ----------------------------------------------------------------
 async def test_find_remote_beeps_and_waits_for_no_reply(hub_tcp, state):
     session = await direct_to(hub_tcp).find_remote()
@@ -74,6 +88,7 @@ async def test_find_remote_beeps_and_waits_for_no_reply(hub_tcp, state):
 async def test_identify_reads_the_banner_and_makes_no_sound(hub_tcp, state):
     session = await direct_to(hub_tcp).identify()
     assert session.model == "X2" and session.connect_s < 1
+    assert session.firmware == 9
     assert hub_tcp.received == [BANNER_REQ] and state.executed == []
 
 
@@ -151,6 +166,23 @@ async def test_mqtt_only_with_hub_ip_can_find_the_remote(mqtt_only, hub_tcp, sta
     assert state.executed == [Executed("direct", "find_remote", 0)]
 
 
+async def test_find_remote_caches_the_firmware_and_status_never_dials(mqtt_only, hub_tcp):
+    """The hub serves one client at a time, so status reports what a find_remote read and opens nothing itself."""
+    hub_tcp.firmware = 42
+    c = await mqtt_only()
+    c.direct = direct_to(hub_tcp)
+    st = await c.status()
+    assert st["firmware_version"] is None and hub_tcp.call_mes == []
+    assert any("firmware_version is unknown until a find_remote" in lim for lim in st["limitations"])
+    await c.find_remote()
+    dialed = len(hub_tcp.call_mes)
+    st = await c.status()
+    # The version only: whether it's too old is sofabaton-x-server's call, and there's no server.
+    assert (st["firmware_version"], st["firmware_unsupported"], st["firmware_outdated"]) == (42, None, None)
+    assert not any("firmware_version is unknown" in lim for lim in st["limitations"])
+    assert len(hub_tcp.call_mes) == dialed
+
+
 async def test_mqtt_only_without_hub_ip_says_what_would_enable_it(mqtt_only):
     c = await mqtt_only(hub_ip=None)
     st = await c.status()
@@ -158,6 +190,61 @@ async def test_mqtt_only_without_hub_ip_says_what_would_enable_it(mqtt_only):
     assert any("SOFABATON_HUB_IP enables find_remote" in lim for lim in st["limitations"])
     with pytest.raises(SofabatonError, match="Set SOFABATON_HUB_IP"):
         await c.find_remote()
+
+
+@pytest.mark.parametrize("model", ["X1", "X1S"])
+async def test_a_banner_naming_an_x1_is_remembered(broker, state, model):
+    """MQTT only, nothing answering there, and the hub itself says why: it's a model without MQTT (S-X1-NO-MQTT)."""
+    fake = FakeDirectHub(state, model=model)
+    await fake.start()
+    m = MqttSettings(broker[0], broker[1], False, None, None, state.mac)
+    c = SofabatonClient(Settings(url=None, hub=None, mqtt=m, hub_ip="127.0.0.1"), None)
+    await c.start()
+    try:
+        await eventually(lambda: c.mqtt is not None and c.mqtt.connected)
+        c.direct = direct_to(fake)
+        with pytest.raises(SofabatonError, match=f"is an {model}"):
+            await c.find_remote()
+        st = await c.status()
+        assert (st["model"], st["via"], st["capabilities"]) == (model, None, [])
+        assert any(f"This is an {model}" in lim for lim in st["limitations"])
+        assert any(f"an {model} can only be controlled through sofabaton-x-server" in lim for lim in st["limitations"])
+        assert not any("find_remote goes to the hub directly" in lim for lim in st["limitations"])
+    finally:
+        await c.stop()
+        await fake.stop()
+
+
+async def test_a_banner_from_another_hub_doesnt_turn_off_working_mqtt(mqtt_only, state):
+    """SOFABATON_HUB_IP pointing at a second hub (an X1S) must not cost control of the X2 that answers over MQTT."""
+    fake = FakeDirectHub(state, model="X1S")
+    await fake.start()
+    try:
+        c = await mqtt_only()
+        c.direct = direct_to(fake)
+        await c.status()
+        with pytest.raises(SofabatonError, match="The hub at SOFABATON_HUB_IP is an X1S"):
+            await c.find_remote()
+        st = await c.status()
+        assert (st["model"], st["via"]) == ("X2", "mqtt") and "activities" in st["capabilities"]
+    finally:
+        await fake.stop()
+
+
+async def test_an_x2_banner_doesnt_vouch_for_its_mqtt_link(broker, state, hub_tcp):
+    """The hub beeps over TCP, but nothing answers over MQTT (a wrong MAC, say): only find_remote is claimed."""
+    m = MqttSettings(broker[0], broker[1], False, None, None, state.mac)
+    c = SofabatonClient(Settings(url=None, hub=None, mqtt=m, hub_ip="127.0.0.1"), None)
+    await c.start()
+    try:
+        await eventually(lambda: c.mqtt is not None and c.mqtt.connected)
+        c.direct = direct_to(hub_tcp)
+        await c.find_remote()
+        st = await c.status()
+        assert (st["model"], st["capabilities"]) == ("X2", ["find_remote"])
+        assert any("no hub has answered" in lim for lim in st["limitations"])
+    finally:
+        await c.stop()
 
 
 async def test_dry_run_opens_no_session(mqtt_only, hub_tcp, state):
@@ -220,7 +307,7 @@ async def test_doctor_checks_the_direct_session_quietly(hub_tcp, state):
     settings = Settings(url=None, hub=None, hub_ip="127.0.0.1")
     report = await run_doctor(settings, direct=direct_to(hub_tcp))
     check = next(c for c in report.checks if c.step == "direct")
-    assert check.ok and "X2 connected back" in check.detail
+    assert check.ok and "X2 connected back" in check.detail and "firmware 9" in check.detail
     assert state.executed == []  # no beep
 
 

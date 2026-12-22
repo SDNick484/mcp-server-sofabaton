@@ -160,7 +160,9 @@ async def sofabaton_get_status() -> Status:
     presses, find_remote, hub_info, and on an X2 over MQTT live_activity_state and control_while_app_open.
     limitations says what doesn't work and how to enable it. via is how commands would be sent: "server"
     (sofabaton-x-server, any model) or "mqtt" (X2 only). transition is non-null while an X2's power macro
-    may still be running.
+    may still be running. model is null until the hub has been reached: over MQTT alone, a connected broker with
+    no hub answering gives model null, no MQTT capabilities, and a limitation saying what to check. The firmware
+    fields are null when unknown; without sofabaton-x-server only the version is known, after a find_remote.
     """
     return await client().status()
 

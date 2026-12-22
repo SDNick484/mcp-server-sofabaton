@@ -11,6 +11,7 @@ needs, one short session per call:
      round. ASSUMPTION S-DIRECT-CALL-ME
   3. REQ_BANNER: the hub answers with its banner, whose opcode says the model
      (0x1502 = X2). We refuse anything but an X2. ASSUMPTION S-DIRECT-BANNER
+     Its payload also carries the firmware number. ASSUMPTION S-DIRECT-FIRMWARE
   4. FIND_REMOTE_X2 (0x0323, payload 00 00 08). The remote beeps; the hub
      sends nothing back, so the only confirmation is the beep.
      ASSUMPTION S-DIRECT-FIND
@@ -55,6 +56,30 @@ FIND_REMOTE_X2_PAYLOAD = b"\x00\x00\x08"
 # The banner is family 0x02; its opcode tells the model. ASSUMPTION S-DIRECT-BANNER
 BANNER_FAMILY = 0x02
 BANNER_MODELS = {0x1A02: "X1", 0x1D02: "X1S", 0x1502: "X2"}
+# Where the firmware number sits in the payload, and the shortest payload to read it from (sofabaton-x's own
+# minimum). ASSUMPTION S-DIRECT-FIRMWARE
+BANNER_FIRMWARE_AT = 12
+BANNER_MIN_PAYLOAD = 15
+
+
+class WrongModelError(SofabatonError):
+    """The banner named a model other than the X2. Carries it, so the client can remember what the hub is."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__(
+            f"The hub at SOFABATON_HUB_IP is an {model}: finding the remote directly is only known for "
+            "the X2. Use sofabaton-x-server for this hub."
+        )
+        self.model = model
+
+
+def banner_firmware(payload: bytes) -> int | None:
+    """The firmware number in a banner's payload, or None if it's too short to be the header we know.
+
+    Never an error: the version is a detail, and find_remote has to work without it. (Every banner in
+    BANNER_MODELS is long enough, since the opcode fixes the length; this is for one that isn't.)
+    """
+    return payload[BANNER_FIRMWARE_AT] if len(payload) >= BANNER_MIN_PAYLOAD else None
 
 
 def frame(opcode: int, payload: bytes = b"") -> bytes:
@@ -108,6 +133,7 @@ class Session:
     model: str  # from the banner
     connect_s: float  # CALL_ME to the hub's connect-back
     sent: list[str]  # what went on the wire, for the model (no addresses)
+    firmware: int | None = None  # from the banner; None if it wasn't readable. ASSUMPTION S-DIRECT-FIRMWARE
 
 
 class DirectHub:
@@ -171,12 +197,9 @@ class DirectHub:
             finally:
                 server.close()
             try:
-                model = await self._banner(reader, writer)
+                model, firmware = await self._banner(reader, writer)
                 if model != "X2":
-                    raise SofabatonError(
-                        f"The hub at SOFABATON_HUB_IP is an {model}: finding the remote directly is only known for "
-                        "the X2. Use sofabaton-x-server for this hub."
-                    )
+                    raise WrongModelError(model)
                 if find:
                     writer.write(frame(OP_FIND_REMOTE_X2, FIND_REMOTE_X2_PAYLOAD))  # ASSUMPTION S-DIRECT-FIND
                     await writer.drain()
@@ -186,7 +209,7 @@ class DirectHub:
                 with contextlib.suppress(OSError):
                     await writer.wait_closed()
             log.info("direct: %s hub connected back in %.2fs%s", model, connect_s, "; find-remote sent" if find else "")
-            return Session(model, connect_s, self.plan(find))
+            return Session(model, connect_s, self.plan(find), firmware)
 
     async def _wait_for_hub(
         self, conn: asyncio.Queue[tuple[asyncio.StreamReader, asyncio.StreamWriter]], hello: bytes
@@ -212,7 +235,8 @@ class DirectHub:
             f"machine on TCP {self.listen_port or 'the listen port'} (firewall, a NATed container)."
         )
 
-    async def _banner(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> str:
+    async def _banner(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> tuple[str, int | None]:
+        """Ask for the banner: (model, firmware number)."""
         writer.write(frame(OP_REQ_BANNER))
         await writer.drain()
         dfr = Deframer()
@@ -224,10 +248,11 @@ class DirectHub:
                 break
             if not data:
                 raise SofabatonError("The hub closed the connection before sending its banner. Try again.")
-            for opcode, _payload in dfr.feed(data):
+            for opcode, payload in dfr.feed(data):
                 # The payload starts with the hub's MAC: never logged or returned.
                 if opcode & 0xFF == BANNER_FAMILY:
-                    return BANNER_MODELS.get(opcode, f"unknown model (banner 0x{opcode:04X})")
+                    model = BANNER_MODELS.get(opcode, f"unknown model (banner 0x{opcode:04X})")
+                    return model, banner_firmware(payload)
         raise SofabatonError(
             "The hub connected back but didn't send its banner, so nothing was sent to it. Try again; if it keeps "
             "happening, please report it."

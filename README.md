@@ -59,7 +59,7 @@ checklist for confirming them on your hub.
 | Activities, buttons, macros, favorites           | yes              | yes             | yes                         | yes              |
 | A device's own commands                          | yes              | yes             | yes (not while the app is open) | no: the X2 doesn't list them over MQTT |
 | Find the remote                                  | yes              | yes             | yes                         | yes, with `SOFABATON_HUB_IP` (not while the app is open; unconfirmed: listen for it) |
-| Model and firmware                               | yes              | yes             | yes                         | no               |
+| Model and firmware                               | yes              | yes             | yes                         | the model once the hub answers; the firmware number after a `find_remote` with `SOFABATON_HUB_IP` |
 | Presses of buttons bound to a Wifi Device        | yes (HTTP)       | yes             | yes                         | yes (MQTT)       |
 | Live activity state (pushed by the hub)          | no               | no              | yes                         | yes              |
 | Control while the Sofabaton app is open          | no               | no              | yes: falls back to MQTT     | yes              |
@@ -242,8 +242,10 @@ flags are documented in `src/sofabaton_mcp/remote.py`. The Host-header (DNS-rebi
 even with `--bind 0.0.0.0`: for LAN clients, also pass `--public-host <this machine's LAN IP>`.
 
 `GET /healthz` needs no JWT, so a local monitor (Uptime Kuma, a Proxmox hook) can poll it. It answers
-200 `{"status": "ok", "hub": "Living Room X2", "via": "server"}` (or `"via": "mqtt"`) while the hub is
-reachable on either path, and 503 `{"status": "degraded", "error": "health check failed"}` when it isn't.
+200 `{"status": "ok", "hub": "Living Room X2", "via": "server", "hub_verified": true}` (or `"via": "mqtt"`)
+while either path is up, and 503 `{"status": "degraded", "error": "health check failed"}` when it isn't.
+Over MQTT, "up" means the broker is connected; `hub_verified` is false until the hub itself has been heard
+there (the check never asks it, so on a fresh start that can take until the first tool call or button press).
 The 503 body gives no reason, since it's unauthenticated; `sofabaton_get_status` or `doctor` say why.
 `GET /sofabaton/mcp/healthz` answers the same (the one a tunnel that routes only `/sofabaton/mcp`
 reaches), and both report `"commit"` and `"repo"` from `/opt/mcp-server-sofabaton/COMMIT`, which
@@ -383,7 +385,8 @@ switches to MQTT. (Output from `simulate`, trimmed.)
   {"model": "X2", "via": "server", "running_activity": null, "transition": null,
    "capabilities": ["catalog", "activities", "buttons", "commands", "presses", "find_remote",
                     "hub_info", "live_activity_state", "control_while_app_open"],
-   "limitations": [], ...}
+   "limitations": [], "firmware_version": 300, "firmware_unsupported": false,
+   "firmware_outdated": false, ...}
 
 > sofabaton_start_activity {"activity": "Watch Shield"}
   {"outcome": "done", "detail": "Start Watch Shield", "via": "server",
@@ -470,6 +473,7 @@ or the server's control panel: that's editing the hub, which this server doesn't
 | `... close the app on every phone and tablet`              | The app holds the proxy (observe mode). On an X2, MQTT would keep it controllable          |
 | `has no session with the hub right now`                    | The hub is off the network, or its IP changed. Check the server's control panel            |
 | `didn't report it finished within 30s`                     | A long power macro, or a device didn't respond. Check `get_status` before retrying         |
+| `no hub has answered on it yet` (a limitation, with `model` null) | The broker is fine, but nothing on it has the hub's MAC. Same causes as the next row, or the hub is an X1/X1S |
 | `The X2 didn't answer the ... request over MQTT`           | The X2 isn't linked to this broker, or the MAC is wrong. Run `doctor`                      |
 | `the MQTT broker at ... rejected the login`                | Wrong user or password in `SOFABATON_MQTT_URL`                                             |
 | `power macro may still be running`                         | Expected for a few seconds after a change over MQTT                                        |
@@ -544,6 +548,7 @@ hub; the rest are verified against the simulator only (details and sources in [P
 | `S-MQTT-SETTLE`        | low        | hardware-verified |
 | `S-DIRECT-CALL-ME`     | high       | hardware-verified |
 | `S-DIRECT-BANNER`      | high       | hardware-verified |
+| `S-DIRECT-FIRMWARE`    | medium     | simulator-only |
 | `S-DIRECT-FIND`        | high       | hardware-verified |
 | `S-DIRECT-LINGER`      | low        | simulator-only |
 | `S-DIRECT-EXCLUSIVE`   | medium     | simulator-only |

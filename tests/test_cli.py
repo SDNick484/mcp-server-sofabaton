@@ -47,7 +47,7 @@ async def rest_client(fake: FakeServer):
 async def test_healthz_is_200_when_the_server_has_the_hub(rest_client, fake):
     resp = await healthz(rest_client.health_check)
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "hub": rest_client.hub_name, "via": "server"}
+    assert resp.json() == {"status": "ok", "hub": rest_client.hub_name, "via": "server", "hub_verified": True}
 
 
 @pytest.mark.parametrize("break_it", ["unreachable", "hub_connected"])
@@ -75,7 +75,12 @@ async def test_healthz_over_mqtt_follows_the_broker_connection(broker, x2, state
     try:
         await eventually(lambda: c.mqtt is not None and c.mqtt.connected)
         resp = await healthz(c.health_check)
-        assert resp.status_code == 200 and resp.json() == {"status": "ok", "hub": f"X2 {state.mac[-4:]}", "via": "mqtt"}
+        # The fake X2 is there but hasn't said anything yet, and the health check doesn't ask it.
+        body = {"status": "ok", "hub": state.mac[-4:], "via": "mqtt", "hub_verified": False}
+        assert resp.status_code == 200 and resp.json() == body
+        await c.activities()
+        body = {"status": "ok", "hub": f"X2 {state.mac[-4:]}", "via": "mqtt", "hub_verified": True}
+        assert (await healthz(c.health_check)).json() == body
         await b.kick()
         await eventually(lambda: c.mqtt is not None and not c.mqtt.connected, timeout=2)
         assert (await healthz(c.health_check)).status_code == 503

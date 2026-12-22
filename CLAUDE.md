@@ -22,9 +22,10 @@ explain the reasoning behind non-obvious changes instead of only making them.
 - `src/sofabaton_mcp/protocol.py`: X2 MQTT topics and payloads (pure data, each tagged with its
   assumption id)
 - `src/sofabaton_mcp/mqtt.py`: `MqttHub`, one broker connection: reconnect, request/reply,
-  pushed state, presses ring, settle window
+  pushed state, presses ring, settle window, and `hub_seen` (has the hub itself said anything)
 - `src/sofabaton_mcp/direct.py`: `DirectHub`, one short session on the hub's own TCP protocol
-  (CALL_ME, connect-back, banner, `FIND_REMOTE_X2`), for find_remote without a server
+  (CALL_ME, connect-back, banner, `FIND_REMOTE_X2`), for find_remote without a server. The banner also
+  gives the model and the firmware number; the client keeps both, and status never dials the hub for them
 - `src/sofabaton_mcp/client.py`: `SofabatonClient`: path choice per call (server in control mode,
   else MQTT), names -> ids per path, confirmation, capabilities/limitations, rate limits
 - `src/sofabaton_mcp/server.py`: MCP tools (`MCPServer` from `mcp` 2.x). `sofabaton_send_feedback` is the one tool
@@ -79,6 +80,11 @@ explain the reasoning behind non-obvious changes instead of only making them.
 - **Tell the model what this hub can do.** New features must show up in `_capabilities()`
   (capability when available, limitation with the fix when not), and errors on a path that can't
   do something say why and what would enable it. MQTT features are X2-only; say so.
+- **A connected broker is not a hub.** `_mqtt_ok()` (broker up, model not ruled out) decides whether a call
+  may try MQTT; `_mqtt_proven()` (a hub was heard, or the server knows the model) decides whether to claim
+  capabilities. `SofabatonClient.model` is None until something named or proved it; record a reported model
+  only through `_set_model()`. `/healthz` stays 200 on a quiet hub (ha-deploy accepts releases on it) and
+  must not send anything.
 - **Don't invent protocol details.** Anything not confirmed on hardware is an `Assumption`, cited
   as `# ASSUMPTION <id>` where code depends on it, in PROTOCOL.md, README's table and
   HARDWARE_VALIDATION.md. `test_assumptions` enforces it. The fake X2 writes payloads out

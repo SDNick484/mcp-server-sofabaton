@@ -19,6 +19,8 @@ How it works (topics and payloads: protocol.py):
     request ids (ASSUMPTION S-MQTT-REPLY-TIMEOUT).
   - Retained messages are dropped: the hub never retains [M], so a retained
     activity change or press is a broker or bridge replaying old news.
+  - Being connected to the broker says nothing about the hub. `hub_seen` turns
+    true with the first live message on one of the hub's own topics.
 
 This module knows nothing about tools or REST; client.py decides when to use it.
 """
@@ -70,6 +72,7 @@ class MqttHub:
         self.settings = settings
         self.mac = mac
         self.t = p.topics(mac)
+        self._hub_topics = {self.t[key] for key in p.SUBSCRIBED}
         self._factory = client_factory
         self._client: Any = None
         self._task: asyncio.Task[None] | None = None
@@ -81,6 +84,10 @@ class MqttHub:
         # publish): either way _run_forever reconnects now instead of waiting out retry_delay.
         self._reconnect_requested = asyncio.Event()
         self.connected = False
+        # True once the hub itself has said something. `connected` is only about the broker, which accepts us
+        # whether or not a hub is linked to it. Never goes back to False: an X2 has been seen to stop answering
+        # requests while still pushing state (S-MQTT-SERIAL), so silence doesn't mean there's no hub.
+        self.hub_seen = False
         self.auth_failed = False
         self.last_error: str | None = None
         # The running activity in the X2's MQTT id space (None: off), once known.
@@ -260,6 +267,8 @@ class MqttHub:
         except (TypeError, ValueError):
             log.warning("MQTT: ignoring a message that isn't JSON on %s", topic)
             return
+        if topic in self._hub_topics:
+            self.hub_seen = True  # only the hub publishes here, and each topic carries its MAC
         if self.raw_log is not None:
             self.raw_log.append({"topic": topic.replace(self.mac, "<MAC>"), "payload": payload})
         if topic == self.t["state_up"]:

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- `sofabaton_get_status` reports `firmware_version` and `firmware_unsupported` (null when unknown). When sofabaton-x-server says the firmware is unsupported, status adds a limitation and `doctor` a warning to update the hub in the Sofabaton app. Nothing is disabled or refused.
+- Without a server, the firmware number comes from the banner of a direct session (`SOFABATON_HUB_IP`): `doctor` prints it, and status reports it as `firmware_version` after a successful `find_remote`. Status never opens a session to read it. Where the number sits in the banner is a new assumption, `S-DIRECT-FIRMWARE`, not yet checked on hardware.
+
+### Changed
+
+- **Behaviour change in MQTT-only setups:** `model` in `sofabaton_get_status` is null until the hub answers, instead of always "X2". A connected broker no longer counts as a hub: until a live message arrives on one of the hub's topics, the MQTT capabilities are left out and a limitation says what to check (the MAC, the hub's MQTT link, that it's an X2). With an X2 there, the first status call already reports it, since that call's own activity list request gets the answer. Tool calls are never held back meanwhile, and once a hub has been heard it counts for the life of the process. The fallback `hub_name` has no "X2 " prefix while the model is unknown.
+- `/healthz` has a new boolean, `hub_verified`: whether the hub itself has been heard on the path in `via`. It still answers 200 whenever the broker is connected, and still asks the hub nothing.
+- A `find_remote` refused because the hub's banner names an X1 or X1S now keeps that model, so later status calls report it (unless an X2 is answering over MQTT, in which case `SOFABATON_HUB_IP` belongs to some other hub).
+
+### Fixed
+
+- An X1 or X1S configured with both `SOFABATON_URL` and `SOFABATON_MQTT_MAC` no longer claims `live_activity_state` and `control_while_app_open` for a moment after startup. The hub's model now rules MQTT out as soon as any call learns it, and errors say the hub is an X1S instead of blaming the broker connection.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

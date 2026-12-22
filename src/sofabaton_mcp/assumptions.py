@@ -227,6 +227,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "The X1 and X1S opcodes are [M]'s only; we use them just to name the model when refusing.",
     ),
     Assumption(
+        "S-DIRECT-FIRMWARE",
+        "The banner's payload holds the firmware number in one byte, at offset 12 (after the MAC, a zero, the hardware "
+        "code and the 4-byte production date), whenever the payload is at least 15 bytes.",
+        "[L] 0.2.9 x1_proxy.record_banner_payload reads payload[12]; a comment in its hub_versions.py says 'byte 6' "
+        "for the same value",
+        "medium",
+        note="Used only to report a version (doctor, and firmware_version in get_status after a find_remote). "
+        "HARDWARE_VALIDATION.md step 8a compares it with the number the Sofabaton app shows.",
+    ),
+    Assumption(
         "S-DIRECT-FIND",
         "On an X2, FIND_REMOTE_X2 (0x0323, payload 00 00 08) after the banner makes the remote beep. The hub sends no "
         "reply, so nothing confirms it but the sound.",
