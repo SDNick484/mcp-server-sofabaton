@@ -9,6 +9,7 @@
 
 ### Changed
 
+- CI's `wheel-smoke` job no longer runs on macOS: its hosted runners are so often unavailable that the job sits queued and holds up the PR. It now runs on Linux and Windows only.
 - **Behaviour change in MQTT-only setups:** `model` in `sofabaton_get_status` is null until the hub answers, instead of always "X2". A connected broker no longer counts as a hub: until a live message arrives on one of the hub's topics, the MQTT capabilities are left out and a limitation says what to check (the MAC, the hub's MQTT link, that it's an X2). With an X2 there, the first status call already reports it, since that call's own activity list request gets the answer. Tool calls are never held back meanwhile, and once a hub has been heard it counts for the life of the process. The fallback `hub_name` has no "X2 " prefix while the model is unknown.
 - `/healthz` has a new boolean, `hub_verified`: whether the hub itself has been heard on the path in `via`. It still answers 200 whenever the broker is connected, and still asks the hub nothing.
 - A `find_remote` refused because the hub's banner names an X1 or X1S now keeps that model, so later status calls report it (unless an X2 is answering over MQTT, in which case `SOFABATON_HUB_IP` belongs to some other hub).
