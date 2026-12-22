@@ -329,7 +329,7 @@ that it runs as non-root and that `serve --http` answers `/healthz` (`deploy/doc
 | ---------------------------- | ----------------------------------------------------------------------------------------------- |
 | `sofabaton_get_status`         | Start here: model, running activity, `via` (server or MQTT), `capabilities`, `limitations`, `transition` |
 | `sofabaton_list_activities`    | Activities, marking the running one                                                             |
-| `sofabaton_list_devices`       | Devices (brand and class over the server; names only over MQTT)                                 |
+| `sofabaton_list_devices`       | Devices (brand and class over the server; names only over MQTT). The hub's own Matter device is marked |
 | `sofabaton_list_commands`      | Named commands for an activity (macros, favorites) or a device (default: the running activity)  |
 | `sofabaton_start_activity`     | Start an activity and wait for the hub to confirm; `unchanged` if it's already running          |
 | `sofabaton_power_off`          | Power off the running activity and confirm                                                      |
@@ -514,7 +514,7 @@ What the tests cover:
 
 | File                       | Covers                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `test_openapi_contract.py` | Our routes, types and the fake's payloads against the OpenAPI document recorded from sofabaton-x-server 0.2.4 |
+| `test_openapi_contract.py` | Our routes, types and the fake's payloads against the OpenAPI documents of sofabaton-x-server 0.2.4 (recorded) and 0.4.0 (from upstream's repository) |
 | `test_client.py`           | The server path for every model, capabilities, confirmation                                            |
 | `test_mqtt.py`             | The X2 over MQTT, alone and with the server, against a real broker over sockets                        |
 | `test_tools.py`            | The MCP contract the model sees (schemas, annotations, structured results)                            |
@@ -533,6 +533,7 @@ hub; the rest are verified against the simulator only (details and sources in [P
 | `S-REST-API`           | high       | simulator-only |
 | `S-REST-MODES`         | medium     | simulator-only |
 | `S-REST-START`         | low        | simulator-only |
+| `S-REST-MATTER`        | medium     | simulator-only |
 | `S-X1-NO-MQTT`         | high       | simulator-only |
 | `S-MQTT-UP`            | high       | hardware-verified |
 | `S-MQTT-STATE`         | high       | hardware-verified |

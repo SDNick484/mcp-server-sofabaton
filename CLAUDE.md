@@ -58,7 +58,7 @@ explain the reasoning behind non-obvious changes instead of only making them.
   on `PATH`). A release is built in one place and run from another, so nothing may start the server
   through `venv/bin/mcp-server-sofabaton`: use `python -m sofabaton_mcp`.
 - `tests/`: `conftest.py` (fakes, `broker`/`state`/`x2` fixtures; `MQTT_TEST_BROKER` swaps in a
-  real broker), `test_openapi_contract` (vs the recorded 0.2.4 OpenAPI), `test_client`,
+  real broker), `test_openapi_contract` (vs the 0.2.4 and 0.4.0 OpenAPI documents), `test_client`,
   `test_mqtt`, `test_tools` (in-process MCP `Client`), `test_safety`, `test_tooling`,
   `test_recorded` (replays `doctor --dump` captures), `test_assumptions`, `test_stdio`,
   `test_remote`, `test_tasks`, `test_api`, `test_config`, `test_feedback_tool` (the feedback tool's wiring), `test_direct` (real sockets on 127.0.0.1;
@@ -104,7 +104,7 @@ explain the reasoning behind non-obvious changes instead of only making them.
   volume cap is separate from tiers. Tests call tools through the in-process `Client`, never the bare
   function (a tiered tool refuses a direct call).
 
-## sofabaton-x-server facts (checked against 0.2.4, 2026-10)
+## sofabaton-x-server facts (checked against 0.2.4, 2026-10, and 0.4.0, 2026-12)
 
 - API under `/api/v1`; `/api/v1/openapi.json` is served but not listed in itself. Hub ids come from
   `GET /hubs`.
@@ -114,6 +114,15 @@ explain the reasoning behind non-obvious changes instead of only making them.
 - Errors are RFC 9457 problem bodies with `detail` and `mode`. `HubConfig.name` and
   `HubView.hub_name` may be absent (`NotRequired`).
 - `POST /send {entity_id, command_id}`; favorites go to the favorite's *device*.
+- 0.4.0 (library 0.2.9): a hub that is connected but has not named its model on this connection answers the
+  same reads 503 as an offline hub (type `hub_not_connected`, mode `disconnected`; only `detail` says "has not
+  identified its model"). `api._problem_text` tells the model to retry in a moment, and nothing retries for it
+  (the server already asks the hub again first). Read from 0.4.0's `problems.py` and the library's `aio.py`.
+- 0.3.0 (library 0.2.8): an X2 linked to a Matter controller lists the hub's own Matter device (id 51,
+  `device_class` `matter`). `sofabaton_list_devices` marks it with a `note`; no activity uses it. It is not hidden
+  and sends to it are not special-cased (`S-REST-MATTER`).
+- 0.4.0's token-free Harmony import POSTs (`/harmony/upload`, `/harmony/discover`, `.../harmony/convert`) are
+  not control routes: `_CONTROL_POSTS` refuses them, and `test_openapi_contract` says so.
 
 ## X2 MQTT (see PROTOCOL.md for sources and confidence)
 

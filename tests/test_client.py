@@ -117,6 +117,50 @@ async def test_status_without_a_hub_session(make, fake):
     assert ("GET", f"/hubs/{HUB}/info") not in fake.requests
 
 
+async def test_status_while_the_hub_has_not_named_its_model(make, fake):
+    """0.4.0: connected, no model yet. Status is a pure state read, so it answers; nothing claims a model."""
+    fake.not_identified = True
+    st = await make().status()
+    assert st["server"] is not None and st["server"]["hub_connected"] is True
+    assert st["model"] is None and st["running_activity"] is None
+
+
+@pytest.mark.parametrize("read", ["activities", "devices", "commands"])
+async def test_a_read_in_the_not_identified_window_says_try_again_and_is_not_retried(make, fake, read):
+    """Decision: no automatic retry. The server already asks the hub for its banner again, with several attempts, before
+    it answers 503, so a second request straight away meets the same window and only doubles the wait."""
+    fake.not_identified = True
+    c = make()
+    with pytest.raises(SofabatonError, match="try again in a few seconds"):
+        await (c.commands("Shield") if read == "commands" else getattr(c, read)())
+    reads = [path for _, path in fake.requests if path != "/hubs" and not path.endswith("/status")]
+    assert len(reads) == 1  # one catalog request, not two
+
+
+async def test_a_send_in_the_not_identified_window_sends_nothing(make, fake):
+    fake.not_identified = True
+    c = make()
+    with pytest.raises(SofabatonError, match="hasn't named its model"):
+        await c.start_activity("Watch Shield")
+    assert fake.posts == [] and fake.state.executed == []
+
+
+async def test_the_next_read_after_the_window_works(make, fake):
+    fake.not_identified = True
+    c = make()
+    with pytest.raises(SofabatonError):
+        await c.activities()
+    fake.not_identified = False
+    assert [n for n, _ in await c.activities()] == ["Watch Shield", "Listen to Music"]
+
+
+async def test_the_matter_device_is_listed_and_accepted_as_a_target_like_any_other(make):
+    """It is only marked (in the tool layer): the client lists it, lists its commands, and does not special-case it."""
+    c = make(server=FakeServer(load_state("x2_matter"), hub_id=HUB))
+    assert ("Hub Matter Device", None, "matter") in await c.devices()
+    assert await c.commands("Hub Matter Device") == ("device Hub Matter Device", [])
+
+
 async def test_unreachable_server_is_a_limitation_not_a_crash(make, fake):
     fake.unreachable = True
     st = await make().status()

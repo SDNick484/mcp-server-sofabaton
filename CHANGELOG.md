@@ -13,6 +13,14 @@
 - **Behaviour change in MQTT-only setups:** `model` in `sofabaton_get_status` is null until the hub answers, instead of always "X2". A connected broker no longer counts as a hub: until a live message arrives on one of the hub's topics, the MQTT capabilities are left out and a limitation says what to check (the MAC, the hub's MQTT link, that it's an X2). With an X2 there, the first status call already reports it, since that call's own activity list request gets the answer. Tool calls are never held back meanwhile, and once a hub has been heard it counts for the life of the process. The fallback `hub_name` has no "X2 " prefix while the model is unknown.
 - `/healthz` has a new boolean, `hub_verified`: whether the hub itself has been heard on the path in `via`. It still answers 200 whenever the broker is connected, and still asks the hub nothing.
 - A `find_remote` refused because the hub's banner names an X1 or X1S now keeps that model, so later status calls report it (unless an X2 is answering over MQTT, in which case `SOFABATON_HUB_IP` belongs to some other hub).
+- The server path is now checked against sofabaton-x-server 0.4.0 as well as 0.2.4: the contract tests run against both OpenAPI documents (0.4.0's is the one upstream commits at its release tag, not recorded from a running server), and `doctor` no longer warns about a 0.4.x server. 0.4.0 changes no route or field we read. Its Harmony import routes need no token but are not control routes, and a test shows the allow-list refuses them.
+- A 503 from a hub that is connected but has not named its model yet (sofabaton-x-server 0.4.0, right after it connects) now says so and tells the model to try again in a few seconds, instead of "check that the hub is powered and online". The server's problem body is the same as for an offline hub except for its `detail`, so the two are told apart by that text. Reads and sends are not retried automatically: the server already asks the hub again before it answers 503.
+- `sofabaton_list_devices` marks the hub's own Matter device (`device_class` `matter`, listed by sofabaton-x-server 0.3.0 for an X2 linked to a Matter controller) with a `note` field saying no activity uses it. It is still listed and still accepted as a target. This is a new assumption, `S-REST-MATTER`, not yet seen on a hub.
+- The dev dependency `sofabaton-x` is now `>=0.2.9,<0.3`.
+
+### Security
+
+- The minimum PyJWT is now 2.15.0 (was 2.10). Older versions can raise a `RecursionError` before checking the signature in `PyJWKClient.get_signing_key_from_jwt`, which the Cloudflare Access check calls for every request to `serve --http` ([GHSA-42vr-xj54-vc7v](https://github.com/advisories/GHSA-42vr-xj54-vc7v)). CI installs the newest PyJWT, so its audit could not see the old floor.
 
 ### Fixed
 

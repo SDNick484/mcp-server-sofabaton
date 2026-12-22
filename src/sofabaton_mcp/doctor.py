@@ -44,7 +44,8 @@ from .mqtt import ClientFactory, MqttHub
 from .protocol import DEVICE_KEYS_OVER_MQTT, normalize_mac
 from .registry import doctor_lines, doctor_summary
 
-TESTED_SERVER = "0.2"  # the sofabaton-x-server minor version this was built against
+# The sofabaton-x-server minor versions the contract tests were run against (0.2.4 and 0.4.0 OpenAPI documents).
+TESTED_SERVERS = ("0.2", "0.4")
 
 
 @dataclass
@@ -93,11 +94,12 @@ async def _server_checks(
             Check("server", False, str(exc), "Is sofabaton-x-server running, and is SOFABATON_URL its address?")
         )
         return None, None
-    ok_version = ver.startswith(TESTED_SERVER)
+    ok_version = ver.startswith(tuple(f"{v}." for v in TESTED_SERVERS))
     report.checks.append(Check("server", True, f"sofabaton-x-server {ver} at {settings.url}"))
     if not ok_version:
         report.warnings.append(
-            f"Built against sofabaton-x-server {TESTED_SERVER}.x; this is {ver}. Run the tests against it."
+            f"Built against sofabaton-x-server {' and '.join(v + '.x' for v in TESTED_SERVERS)}; this is {ver}. "
+            "Run the tests against it."
         )
     with contextlib.suppress(SofabatonError):
         if not await api.auth_claimed():

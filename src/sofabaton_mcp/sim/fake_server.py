@@ -3,13 +3,15 @@
 One implementation, two harnesses: tests talk to it in-process through
 httpx's ASGI transport (``FakeServer.transport``), and `simulate` serves it
 with uvicorn on a real port. Behaviors mirror what the real server 0.2.4 was
-seen doing with no hub attached (the 409/503 problem bodies) plus its
-OpenAPI document (tests/fixtures/*.openapi.json, checked by
-test_openapi_contract.py).
+seen doing with no hub attached (the 409/503 problem bodies), what 0.4.0's source
+does when a hub has not named its model yet, plus its OpenAPI documents
+(tests/fixtures/*.openapi.json, checked by test_openapi_contract.py).
 
 Knobs (attributes):
   mode            "control" | "observe" | "disconnected" (ASSUMPTION S-REST-MODES)
   hub_connected   False: catalog reads answer 503
+  not_identified  True: the hub is connected but has not named its model on this connection (0.4.0 answers the
+                  same reads 503, with a detail saying so; status stays a plain read, with no model yet)
   settle_reads    how many GET /activity reads a start/stop takes to show (a macro
                   still running); None = never shows (a stuck macro)
   unreachable     the transport refuses connections (tests only)
@@ -53,6 +55,7 @@ class FakeServer:
         ]
         self.mode = "control"
         self.hub_connected = True
+        self.not_identified = False
         self.settle_reads: int | None = 1
         self._pending: tuple[int | None, int] | None = None
         self.presses: list[dict[str, Any]] = []
@@ -84,6 +87,19 @@ class FakeServer:
         body = {"type": title, "title": title, "status": status, "detail": detail, "hub_id": self.hub_id, "mode": mode}
         return JSONResponse(body, status_code=status)
 
+    def _not_identified(self, what: str) -> Response:
+        """sofabaton-x-server 0.4.0's 503 for a hub that is connected but has not named its model yet.
+
+        Read from its problems.py (problem_for maps the library's HubNotIdentifiedError, a HubNotConnectedError,
+        to the same ApiProblem as an offline hub: 503, type hub_not_connected, title "Hub is not connected",
+        mode "disconnected") and the library's aio.py (the detail text). Only the detail tells the two apart.
+        """
+        detail = (
+            f"cannot run {what!r}: the hub has not identified its model on this connection, so nothing is sent to "
+            "it (a guessed model corrupts reads and writes); check that it is powered and reachable, then retry"
+        )
+        return self.problem(503, "hub_not_connected", detail, "disconnected")
+
     # --- routes -------------------------------------------------------------------------------
     async def _route(self, request: Request) -> Response:
         path = "/" + request.path_params["path"]
@@ -110,7 +126,7 @@ class FakeServer:
     def _get(self, path: str, params: dict[str, str]) -> Response:
         st = self.state
         if path == "/openapi.json":
-            return JSONResponse({"openapi": "3.1.0", "info": {"title": "sofabaton-x-server", "version": "0.2.4-fake"}})
+            return JSONResponse({"openapi": "3.1.0", "info": {"title": "sofabaton-x-server", "version": "0.4.0-fake"}})
         if path == "/hubs":
             return JSONResponse(self.hubs)
         if path == "/auth":
@@ -126,7 +142,7 @@ class FakeServer:
                 "app_connected": self.mode == "observe",
                 "controllable": self.mode == "control",
                 "mode": self.mode,
-                "hub_version": st.model,
+                "hub_version": None if self.not_identified else st.model,
                 "proxy_enabled": True,
                 "running_activity": {"activity_id": a.activity_id, "name": a.name} if a else None,
                 "activities_cached": len(st.activities),
@@ -141,6 +157,8 @@ class FakeServer:
         if not self.hub_connected:
             # Seen from the real server 0.2.4 with the hub unreachable.
             return self.problem(503, "hub_not_connected", "cannot fetch: the hub is not connected yet", "disconnected")
+        if self.not_identified:
+            return self._not_identified(sub.strip("/").split("/")[0] or "hub")
         if sub == "/info":
             return JSONResponse(
                 {
@@ -214,6 +232,8 @@ class FakeServer:
         checked = re.fullmatch(r"/activities/(\d+)/(start|stop)", sub) or sub == "/send"
         if checked and not self.hub_connected:
             return self.problem(503, "hub_not_connected", "Hub is not connected", "disconnected")
+        if checked and self.not_identified:
+            return self._not_identified("send" if sub == "/send" else "activities")
         if sub == "/send" or (checked and sub != "/send"):
             eid = int(body["entity_id"]) if sub == "/send" else int(checked[1])  # type: ignore[index]
             known = {a.activity_id for a in st.activities} | (

@@ -33,16 +33,24 @@ from sofabaton_mcp.mqtt import MqttHub
 from sofabaton_mcp.sim.fake_server import FakeServer
 
 from .conftest import HUB
-from .test_openapi_contract import SCHEMAS, validator
+from .test_openapi_contract import SPECS, validator
 
 pytestmark = pytest.mark.anyio
 
 RECORDED = sorted((Path(__file__).parent / "fixtures" / "recorded").glob("*.json"))
 
 
+# The captures predate 0.4.0; its document only adds to this one, so the older one is the stricter fit.
+SPEC = SPECS["0.2.4"]
+
+
 def _schema_errors(component: str, value: Any, many: bool = False) -> list[str]:
-    schema = {"type": "array", "items": {"$ref": f"#/components/schemas/{component}"}} if many else SCHEMAS[component]
-    return [f"{component}: {e.message}" for e in validator(schema).iter_errors(value)]
+    schema = (
+        {"type": "array", "items": {"$ref": f"#/components/schemas/{component}"}}
+        if many
+        else SPEC["components"]["schemas"][component]
+    )
+    return [f"{component}: {e.message}" for e in validator(SPEC, schema).iter_errors(value)]
 
 
 async def check_recorded(doc: dict[str, Any]) -> list[str]:

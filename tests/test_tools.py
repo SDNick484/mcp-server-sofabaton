@@ -228,6 +228,39 @@ async def test_list_activities_and_devices(mcp_client, fake):
     assert {d["name"] for d in devs} >= {"Onkyo Receiver", "Shield"}
 
 
+async def test_the_hubs_own_matter_device_is_listed_and_marked(env, monkeypatch):
+    """sofabaton-x-server 0.3.0 lists an X2's Matter device (device_class "matter"). It is shown, not hidden, and a
+    model is told it is not an activity's device (S-REST-MATTER)."""
+    use_fake(monkeypatch, FakeServer(load_state("x2_matter"), hub_id=HUB))
+    async with Client(server.mcp) as c:
+        devs = (await call(c, "sofabaton_list_devices"))["result"]
+        by_name = {d["name"]: d for d in devs}
+        assert by_name["Hub Matter Device"] == {
+            "name": "Hub Matter Device",
+            "brand": None,
+            "device_class": "matter",
+            "note": "The hub's own Matter device (this X2 is linked to a Matter controller). No activity uses it.",
+        }
+        assert all("note" not in d for n, d in by_name.items() if n != "Hub Matter Device")
+        # Not special-cased: it is a valid target for the two tools that take one.
+        assert (await call(c, "sofabaton_list_commands", {"target": "Hub Matter Device"}))["commands"] == []
+        listed = await tools(c)
+        assert "own Matter device" in listed["sofabaton_list_devices"].description
+
+
+async def test_a_hub_with_no_matter_device_has_no_notes(mcp_client):
+    devs = (await call(mcp_client, "sofabaton_list_devices"))["result"]
+    assert devs and all("note" not in d for d in devs)
+
+
+async def test_a_not_identified_hub_tells_the_model_to_retry(mcp_client, fake):
+    fake.not_identified = True
+    result = await mcp_client.call_tool("sofabaton_list_devices", {})
+    assert result.is_error and "hasn't named its model" in text(result) and "try again" in text(result)
+    fake.not_identified = False
+    assert (await call(mcp_client, "sofabaton_list_devices"))["result"]
+
+
 @pytest.mark.parametrize(
     "args",
     [
