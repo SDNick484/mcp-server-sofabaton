@@ -187,6 +187,26 @@ class SofabatonClient:
         self.mqtt = MqttHub(self.settings.mqtt, mac, self._mqtt_factory)
         await self.mqtt.start()
 
+    def _model_may_use_mqtt(self) -> bool:
+        """False once the hub is known to be a model without MQTT; an unknown model may still try."""
+        return self.model is None or self.model in MQTT_MODELS
+
+    def _set_model(self, model: str | None) -> None:
+        """Record the model the hub (or sofabaton-x-server) reported, and rule MQTT out if that model has none.
+
+        Several calls can be the first to learn it, so the model and the reason MQTT is off are set together
+        here: otherwise an error in between would blame the broker connection. Stopping the MqttHub is
+        _learn_identity's job, since a status call shouldn't wait for a disconnect.
+        """
+        if model not in ("X1", "X1S", "X2"):
+            return
+        self.model = cast(Model, model)
+        if self.settings.mqtt is not None and not self._model_may_use_mqtt():
+            self.mqtt_blocked = (
+                f"MQTT is configured, but this hub is an {model}: the MQTT features need an X2. "
+                "Everything else works through sofabaton-x-server."
+            )
+
     async def _learn_identity(self) -> None:
         assert self.api is not None
         while True:
@@ -199,14 +219,8 @@ class SofabatonClient:
             if not info.get("known"):
                 await asyncio.sleep(self.identity_retry)
                 continue
-            model = info.get("model")
-            if model in ("X1", "X1S", "X2"):
-                self.model = model  # type: ignore[assignment]
-            if self.model is not None and self.model not in MQTT_MODELS:
-                self.mqtt_blocked = (
-                    f"MQTT is configured, but this hub is an {self.model}: the MQTT features need an X2. "
-                    "Everything else works through sofabaton-x-server."
-                )
+            self._set_model(info.get("model"))
+            if not self._model_may_use_mqtt():  # learned just now, or already by _server_view
                 if self.mqtt is not None:
                     await self.mqtt.stop()
                     self.mqtt = None
@@ -258,9 +272,8 @@ class SofabatonClient:
             return _ServerView(False, None, str(exc))
         st = view["status"]
         # hub_version is only meaningful once the server has talked to the hub.
-        version = st.get("hub_version") if st else None
-        if st and st["hub_connected"] and version in ("X1", "X1S", "X2"):
-            self.model = cast(Model, version)
+        if st and st["hub_connected"]:
+            self._set_model(st.get("hub_version"))
         return _ServerView(True, st, None)
 
     async def _mqtt_startup(self) -> None:
@@ -296,7 +309,12 @@ class SofabatonClient:
         return {"status": "ok", "hub": name, "via": path}
 
     def _mqtt_ok(self) -> bool:
-        return self.mqtt is not None and self.mqtt.connected and self.mqtt_blocked is None
+        return (
+            self.mqtt is not None
+            and self.mqtt.connected
+            and self.mqtt_blocked is None
+            and self._model_may_use_mqtt()  # ASSUMPTION S-X1-NO-MQTT
+        )
 
     def _mqtt_reason(self) -> str:
         """Why MQTT can't help right now, or "" if it isn't configured at all."""
@@ -319,7 +337,7 @@ class SofabatonClient:
 
     def _no_path(self, sv: _ServerView | None, control: bool) -> SofabatonError:
         if sv is None:
-            return SofabatonError(f"Can't reach the X2: {self._mqtt_reason()}")
+            return SofabatonError(f"Can't reach the hub: {self._mqtt_reason()}")
         if not sv.reachable:
             return SofabatonError(f"{sv.error}{self._x2_hint()}")
         st = sv.status

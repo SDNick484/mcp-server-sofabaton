@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- An X1 or X1S configured with both `SOFABATON_URL` and `SOFABATON_MQTT_MAC` no longer claims `live_activity_state` and `control_while_app_open` for a moment after startup. The hub's model now rules MQTT out as soon as any call learns it, and errors say the hub is an X1S instead of blaming the broker connection.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

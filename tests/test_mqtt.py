@@ -441,6 +441,47 @@ async def test_mqtt_on_an_x1s_is_turned_off_with_a_clear_reason(make, broker, mo
     assert any("this hub is an X1S" in lim or "This is an X1S" in lim for lim in st["limitations"])
 
 
+@pytest.fixture
+def identity_held(monkeypatch) -> asyncio.Event:
+    """Hold _learn_identity back until the event is set: the window in which MQTT is up on an unknown model."""
+    release = asyncio.Event()
+    real = SofabatonClient._learn_identity
+
+    async def held(self) -> None:
+        await release.wait()
+        await real(self)
+
+    monkeypatch.setattr(SofabatonClient, "_learn_identity", held)
+    return release
+
+
+async def test_an_x1s_never_claims_mqtt_features_while_its_identity_is_pending(make, identity_held):
+    """S-X1-NO-MQTT: /status names the model before _learn_identity turns MQTT off; that has to be enough."""
+    server = FakeServer(load_state(model="X1S"), hub_id=HUB)
+    c = await connected(await make(server=server))  # MAC configured, so MQTT connects at once
+    st = await c.status()
+    assert (st["model"], st["via"]) == ("X1S", "server")
+    assert not {"live_activity_state", "control_while_app_open"} & set(st["capabilities"])
+    server.unreachable = True
+    assert (await c.status())["via"] is None
+    with pytest.raises(SofabatonError, match="this hub is an X1S") as err:
+        await c.start_activity("Watch Shield")
+    assert "not connected to the MQTT broker" not in str(err.value)
+
+
+@pytest.mark.parametrize("model_from_status", [True, False])
+async def test_learning_an_x1s_stops_mqtt_whichever_path_learned_it_first(make, identity_held, model_from_status):
+    server = FakeServer(load_state(model="X1S"), hub_id=HUB)
+    c = await connected(await make(server=server))
+    hub = c.mqtt
+    assert hub is not None
+    if model_from_status:
+        await c.status()
+    identity_held.set()
+    await eventually(lambda: c.mqtt is None)
+    assert hub.connected is False and "X1S" in (c.mqtt_blocked or "")
+
+
 async def test_hybrid_reads_over_mqtt_when_the_server_is_down(make, x2, server):
     c = await connected(await make(server=server))
     server.unreachable = True
