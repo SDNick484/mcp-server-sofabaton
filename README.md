@@ -242,8 +242,10 @@ flags are documented in `src/sofabaton_mcp/remote.py`. The Host-header (DNS-rebi
 even with `--bind 0.0.0.0`: for LAN clients, also pass `--public-host <this machine's LAN IP>`.
 
 `GET /healthz` needs no JWT, so a local monitor (Uptime Kuma, a Proxmox hook) can poll it. It answers
-200 `{"status": "ok", "hub": "Living Room X2", "via": "server"}` (or `"via": "mqtt"`) while the hub is
-reachable on either path, and 503 `{"status": "degraded", "error": "health check failed"}` when it isn't.
+200 `{"status": "ok", "hub": "Living Room X2", "via": "server", "hub_verified": true}` (or `"via": "mqtt"`)
+while either path is up, and 503 `{"status": "degraded", "error": "health check failed"}` when it isn't.
+Over MQTT, "up" means the broker is connected; `hub_verified` is false until the hub itself has been heard
+there (the check never asks it, so on a fresh start that can take until the first tool call or button press).
 The 503 body gives no reason, since it's unauthenticated; `sofabaton_get_status` or `doctor` say why.
 `GET /sofabaton/mcp/healthz` answers the same (the one a tunnel that routes only `/sofabaton/mcp`
 reaches), and both report `"commit"` and `"repo"` from `/opt/mcp-server-sofabaton/COMMIT`, which
@@ -470,6 +472,7 @@ or the server's control panel: that's editing the hub, which this server doesn't
 | `... close the app on every phone and tablet`              | The app holds the proxy (observe mode). On an X2, MQTT would keep it controllable          |
 | `has no session with the hub right now`                    | The hub is off the network, or its IP changed. Check the server's control panel            |
 | `didn't report it finished within 30s`                     | A long power macro, or a device didn't respond. Check `get_status` before retrying         |
+| `no hub has answered on it yet` (a limitation, with `model` null) | The broker is fine, but nothing on it has the hub's MAC. Same causes as the next row, or the hub is an X1/X1S |
 | `The X2 didn't answer the ... request over MQTT`           | The X2 isn't linked to this broker, or the MAC is wrong. Run `doctor`                      |
 | `the MQTT broker at ... rejected the login`                | Wrong user or password in `SOFABATON_MQTT_URL`                                             |
 | `power macro may still be running`                         | Expected for a few seconds after a change over MQTT                                        |

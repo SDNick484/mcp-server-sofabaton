@@ -57,6 +57,17 @@ BANNER_FAMILY = 0x02
 BANNER_MODELS = {0x1A02: "X1", 0x1D02: "X1S", 0x1502: "X2"}
 
 
+class WrongModelError(SofabatonError):
+    """The banner named a model other than the X2. Carries it, so the client can remember what the hub is."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__(
+            f"The hub at SOFABATON_HUB_IP is an {model}: finding the remote directly is only known for "
+            "the X2. Use sofabaton-x-server for this hub."
+        )
+        self.model = model
+
+
 def frame(opcode: int, payload: bytes = b"") -> bytes:
     """One wire frame. The opcode's high byte must equal the payload length."""
     if opcode >> 8 != len(payload):
@@ -173,10 +184,7 @@ class DirectHub:
             try:
                 model = await self._banner(reader, writer)
                 if model != "X2":
-                    raise SofabatonError(
-                        f"The hub at SOFABATON_HUB_IP is an {model}: finding the remote directly is only known for "
-                        "the X2. Use sofabaton-x-server for this hub."
-                    )
+                    raise WrongModelError(model)
                 if find:
                     writer.write(frame(OP_FIND_REMOTE_X2, FIND_REMOTE_X2_PAYLOAD))  # ASSUMPTION S-DIRECT-FIND
                     await writer.drain()

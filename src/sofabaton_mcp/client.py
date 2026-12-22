@@ -41,7 +41,7 @@ from typing_extensions import TypedDict
 from . import protocol as p
 from .api import HubMode, HubStatus, PressPage, RunningActivity, ServerAPI, SofabatonError
 from .config import ALLOWED_BUTTONS, BUTTON_CODES, Settings
-from .direct import DirectHub
+from .direct import DirectHub, WrongModelError
 from .limits import (
     ACTIVITY_CAPACITY,
     ACTIVITY_RATE,
@@ -148,7 +148,7 @@ class SofabatonClient:
         self._mqtt_factory = mqtt_factory
         self.mqtt: MqttHub | None = None
         self.mqtt_blocked: str | None = None  # why MQTT isn't being used, when it's configured
-        self.model: Model | None = None if api is not None else ("X2" if settings.mqtt else None)
+        self._reported_model: Model | None = None  # what the server or a direct banner said; see `model`
         self.hub_name: str | None = None
         self._hub_id: str | None = None
         self._identity_task: asyncio.Task[None] | None = None
@@ -158,6 +158,18 @@ class SofabatonClient:
         self.volume_up_window = WindowLimit(settings.volume_up_limit, VOLUME_UP_WINDOW)
         # find_remote without a server. Settings only keep hub_ip when no server is configured.
         self.direct = DirectHub(settings.hub_ip, settings.direct_port) if settings.hub_ip else None
+
+    @property
+    def model(self) -> Model | None:
+        """The hub's model, or None until the hub has been reached.
+
+        What the server or the hub's own banner reported wins. Failing that, a hub that speaks over MQTT must be
+        an X2, the only model that has it (ASSUMPTION S-X1-NO-MQTT). That's derived here rather than stored, so
+        it can never overwrite a reported model.
+        """
+        if self._reported_model is not None:
+            return self._reported_model
+        return "X2" if self.mqtt is not None and self.mqtt.hub_seen else None
 
     # --- lifecycle --------------------------------------------------------------------
     async def start(self) -> None:
@@ -200,7 +212,7 @@ class SofabatonClient:
         """
         if model not in ("X1", "X1S", "X2"):
             return
-        self.model = cast(Model, model)
+        self._reported_model = cast(Model, model)
         if self.settings.mqtt is not None and not self._model_may_use_mqtt():
             self.mqtt_blocked = (
                 f"MQTT is configured, but this hub is an {model}: the MQTT features need an X2. "
@@ -294,7 +306,10 @@ class SofabatonClient:
 
         Answers from the current state, without waiting: no MQTT startup grace (that's kept for the first tool
         call, see _mqtt_startup) and no reconnect attempt, so a monitor's poll never changes what a tool call
-        does. /healthz is answered before authentication, so the failure carries no detail (no broker address,
+        does. It doesn't ask the hub anything over MQTT either. So over MQTT "ok" means the broker is connected,
+        and hub_verified says whether the hub has been heard on it. A quiet hub stays "ok" on purpose: ha-deploy
+        accepts a release on this answer, and must not roll back a good one because nobody pressed a button.
+        /healthz is answered before authentication, so the failure carries no detail (no broker address,
         no server error text); get_status and `doctor` say why.
         """
         sv = await self._server_view()
@@ -305,8 +320,14 @@ class SofabatonClient:
             path = "mqtt"
         if path is None:
             raise SofabatonError("Hub unreachable")
-        name = self.hub_name or (f"X2 {self.mqtt.mac[-4:]}" if self.mqtt else None)
-        return {"status": "ok", "hub": name, "via": path}
+        verified = path == "server" or self._mqtt_hub().hub_seen
+        return {"status": "ok", "hub": self._display_name(), "via": path, "hub_verified": verified}
+
+    def _display_name(self) -> str | None:
+        """The hub's name, or (MQTT has none) the end of its MAC, with the model once that's known."""
+        if self.hub_name or self.mqtt is None:
+            return self.hub_name
+        return " ".join(filter(None, (self.model, self.mqtt.mac[-4:])))
 
     def _mqtt_ok(self) -> bool:
         return (
@@ -314,6 +335,17 @@ class SofabatonClient:
             and self.mqtt.connected
             and self.mqtt_blocked is None
             and self._model_may_use_mqtt()  # ASSUMPTION S-X1-NO-MQTT
+        )
+
+    def _mqtt_proven(self) -> bool:
+        """MQTT is up and there's a hub behind it, so its features may be claimed.
+
+        _mqtt_ok() is enough to *try* a call (its reply is what proves the hub), but not to promise anything:
+        a broker accepts us with a wrong MAC or no hub at all. Beside the server, the server knowing the model
+        is enough: calls go through it, so MQTT may have had no reason to speak yet.
+        """
+        return self._mqtt_ok() and (
+            self._mqtt_hub().hub_seen or (self.api is not None and self._reported_model is not None)
         )
 
     def _mqtt_reason(self) -> str:
@@ -398,7 +430,7 @@ class SofabatonClient:
         server_ok = sv is not None and sv.reachable and sv.status is not None and sv.status["hub_connected"]
         observe = server_ok and sv is not None and sv.status is not None and sv.status["mode"] == "observe"
         server_control = server_ok and not observe
-        mqtt_ok = self._mqtt_ok()
+        mqtt_ok = self._mqtt_proven()
         caps: list[str] = []
         limits: list[str] = []
         if server_ok or mqtt_ok:
@@ -423,7 +455,14 @@ class SofabatonClient:
                 "MQTT isn't set up: with SOFABATON_MQTT_URL this X2 would also get live activity state and stay "
                 "controllable while the Sofabaton app is open."
             )
-        elif (reason := self._mqtt_reason()) and not mqtt_ok:
+        elif self._mqtt_ok():
+            if not mqtt_ok:
+                limits.append(
+                    "The MQTT broker is connected, but no hub has answered on it yet. Check that SOFABATON_MQTT_MAC "
+                    "is this hub's MAC, that the hub's MQTT link points at this broker (Sofabaton app: Me -> Connect "
+                    "to Home Assistant), and that it's an X2 (an X1/X1S has no MQTT and needs sofabaton-x-server)."
+                )
+        elif reason := self._mqtt_reason():
             limits.append(f"MQTT unavailable: {reason}")
         if self.api is None and self.direct is None:
             limits.append(
@@ -458,7 +497,6 @@ class SofabatonClient:
     async def status(self) -> Status:
         await self._mqtt_startup()
         sv = await self._server_view()
-        caps, limits = self._capabilities(sv)
         st = sv.status if sv else None
         server: ServerState | None = None
         if self.api is not None:
@@ -493,6 +531,8 @@ class SofabatonClient:
             running = got[1] if got else None
         except SofabatonError:
             pass
+        # After _running(): over MQTT its activity list request is what gets a quiet hub to answer.
+        caps, limits = self._capabilities(sv)
         if st and st["hub_connected"] and self.api is not None:
             try:
                 info = await self.api.info(await self.hub_id())
@@ -503,9 +543,8 @@ class SofabatonClient:
         transition = None
         if self._mqtt_ok() and (left := self._mqtt_hub().settling_for(self.settings.settle_s)) > 0 and via == "mqtt":
             transition = f"power macro may still be running (presses wait {left:.0f}s more)"
-        name = self.hub_name or (f"X2 {self.mqtt.mac[-4:]}" if self.mqtt else None)
         return {
-            "hub_name": name,
+            "hub_name": self._display_name(),
             "model": self.model,
             "via": via,
             "running_activity": running,
@@ -887,7 +926,7 @@ class SofabatonClient:
     async def _find_remote_direct(self) -> Outcome:
         if self.direct is None:
             raise SofabatonError(
-                "find_remote needs sofabaton-x-server or SOFABATON_HUB_IP: this X2 is set up for MQTT only, and none "
+                "find_remote needs sofabaton-x-server or SOFABATON_HUB_IP: this hub is set up for MQTT only, and none "
                 "of the documented MQTT topics make the remote beep. Set SOFABATON_HUB_IP to the hub's address to send "
                 "it over the hub's own protocol instead."
             )
@@ -896,7 +935,15 @@ class SofabatonClient:
         if self.settings.dry_run:
             return Outcome(False, "direct", DirectHub.plan(find=True), dry_run=True)
         self._limit(self.press_bucket, 1, "find the remote")
-        session = await self.direct.find_remote()
+        try:
+            session = await self.direct.find_remote()
+        except WrongModelError as exc:
+            # Remember it: this hub has no MQTT either. Unless a hub does answer over MQTT: then SOFABATON_HUB_IP
+            # is some other hub's address, and that mistake mustn't switch off the X2 that works.
+            if self.mqtt is None or not self.mqtt.hub_seen:
+                self._set_model(exc.model)
+            raise
+        self._set_model(session.model)
         return Outcome(
             True,
             "direct",

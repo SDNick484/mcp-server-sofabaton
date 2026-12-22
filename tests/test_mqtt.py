@@ -68,6 +68,107 @@ async def test_mqtt_only_status_and_capabilities(make, x2):
     assert any("No sofabaton-x-server" in lim for lim in st["limitations"])
 
 
+# --- MQTT only: is there a hub behind the broker? ---------------------------------------------
+MQTT_ONLY_CAPS = {"catalog", "activities", "buttons", "commands", "presses", "live_activity_state"} | {
+    "control_while_app_open"
+}
+
+
+async def test_a_broker_with_no_hub_behind_it_claims_nothing(make):
+    """A broker connection proves the broker, not the hub: no model, no MQTT capabilities, and what to check."""
+    c = await connected(await make())
+    st = await c.status()
+    assert st["model"] is None and st["capabilities"] == []
+    assert st["hub_name"] == c.mqtt.mac[-4:]  # no "X2 " in front of a hub nobody has heard
+    assert st["via"] == "mqtt"  # calls may still try: a reply is what would prove the hub is there
+    [lim] = [lim for lim in st["limitations"] if "no hub has answered" in lim]
+    assert all(s in lim for s in ("SOFABATON_MQTT_MAC", "Sofabaton app", "sofabaton-x-server"))
+    assert not any("a device's own commands" in lim for lim in st["limitations"])
+
+
+async def test_health_is_ok_but_unverified_with_no_hub_and_sends_nothing(make, broker):
+    """ha-deploy accepts a release on /healthz: a quiet hub must not turn a good deploy into a rollback."""
+    b = in_package(broker)
+    c = await connected(await make())
+    assert await c.health_check() == {"status": "ok", "hub": c.mqtt.mac[-4:], "via": "mqtt", "hub_verified": False}
+    await asyncio.sleep(0.1)
+    assert b.published == []
+
+
+async def test_the_first_status_call_already_knows_the_x2(make, x2, state):
+    """Status's own activity list request is the evidence, so capabilities come after it; it's the only request."""
+    c = await connected(await make())
+    assert c.model is None
+    st = await c.status()
+    assert st["model"] == "X2" and set(st["capabilities"]) == MQTT_ONLY_CAPS
+    assert st["hub_name"] == f"X2 {state.mac[-4:]}"
+    assert [t for t, _ in x2.received] == [f"activity/{state.mac}/list_request"]
+
+
+@pytest.mark.parametrize("push", ["state", "press"])
+async def test_a_push_alone_proves_the_hub(make, x2, state, push):
+    x2.faults.silent = {"list_request"}
+    c = await connected(await make())
+    assert c.model is None
+    if push == "state":
+        state.set_running(WATCH_SHIELD)
+    else:
+        state.press_virtual_key(3, 2)
+    await eventually(lambda: c.model == "X2")
+    assert (await c.health_check())["hub_verified"] is True
+    assert set((await c.status())["capabilities"]) == MQTT_ONLY_CAPS
+
+
+async def test_retained_messages_and_broken_json_prove_nothing(make, broker, state):
+    b = in_package(broker)
+    topic = f"activity/{state.mac}/activity_control_up"
+    await b.publish(topic, b'{"activity_id": 1101, "state": "on"}', retain=True)
+    c = await connected(await make())
+    await b.publish(topic, b'{"activity_id": 1101, "st')
+    await b.publish(f"{state.mac}/up", b"")
+    await asyncio.sleep(0.2)
+    assert c.model is None and (await c.health_check())["hub_verified"] is False
+
+
+async def test_a_hub_that_goes_quiet_stays_verified(make, x2):
+    """S-MQTT-SERIAL: a real X2 once stopped answering requests while still pushing state."""
+    c = await connected(await make())
+    await c.status()
+    x2.faults.silent = {"list_request"}
+    st = await c.status()
+    assert st["model"] == "X2" and set(st["capabilities"]) == MQTT_ONLY_CAPS
+    assert (await c.health_check())["hub_verified"] is True
+
+
+async def test_mqtt_evidence_never_overwrites_the_servers_model(make, broker, state, identity_held):
+    b = in_package(broker)
+    server = FakeServer(load_state(model="X1S"), hub_id=HUB)
+    c = await connected(await make(server=server))
+    await c.status()
+    await b.publish(f"{state.mac}/up", b'{"device_id": 3, "key_id": 1}')
+    await eventually(lambda: c.mqtt.hub_seen)
+    assert c.model == "X1S" and "live_activity_state" not in (await c.status())["capabilities"]
+
+
+async def test_the_server_corrects_a_model_guessed_from_mqtt(make, broker, state, identity_held):
+    b = in_package(broker)
+    server = FakeServer(load_state(model="X1S"), hub_id=HUB)
+    c = await connected(await make(server=server))
+    await b.publish(f"{state.mac}/up", b'{"device_id": 3, "key_id": 1}')
+    await eventually(lambda: c.model == "X2")
+    assert (await c.status())["model"] == "X1S"
+
+
+async def test_an_unreachable_server_doesnt_vouch_for_the_hub_behind_mqtt(make, identity_held):
+    """Both paths set up, but neither has reached a hub: same answer as MQTT only."""
+    server = FakeServer(load_state(), hub_id=HUB)
+    server.unreachable = True
+    c = await connected(await make(server=server))
+    st = await c.status()
+    assert st["model"] is None and st["capabilities"] == []
+    assert any("no hub has answered" in lim for lim in st["limitations"])
+
+
 async def test_the_first_call_waits_for_the_broker(make, x2, monkeypatch):
     """A client may call get_status the instant it launches us; don't answer 'connecting'."""
     monkeypatch.setattr(SofabatonClient, "mqtt_startup_grace", 3.0)

@@ -48,6 +48,11 @@ are no key ids to send with `device/<MAC>/keys_control`. An activity's own comma
 `S-X1-NO-MQTT` (high): only the X2 has MQTT. sofabaton-x-server reaches all three models over the
 proxy protocol, which is why the X1 and X1S are fully supported through it.
 
+The same claim read the other way is how an MQTT-only setup knows its model: MQTT never names it, but
+a live message on one of the hub's own topics (they all carry its MAC) can only come from an X2. Being
+connected to the broker proves nothing, since a broker accepts us with a wrong MAC or no hub at all.
+A model reported by sofabaton-x-server or by the hub's own banner always wins over this inference.
+
 ## sofabaton-x-server (any model)
 
 | Id             | Claim                                                                                                                                                                                                                                                                       | Source                                                                                     | Confidence |
