@@ -13,7 +13,8 @@ Sources, shortened in ``source``:
   [M]  m3tac0de/home-assistant-sofabaton-x1s docs/protocol/live-hub-testing.md
        (benches against real X1S/X2 hubs)
   [S]  sofabaton-x-server 0.2.4 (run here with no hub attached) and 0.4.0 (its
-       committed OpenAPI document and source at tag sofabaton-x-server-v0.4.0);
+       committed OpenAPI document and source at tag sofabaton-x-server-v0.4.0,
+       and, on 2026-12-22, a running 0.4.0 with an X2 attached);
        both OpenAPI documents are in tests/fixtures/
   [L]  the sofabaton-x library 0.2.5's source (x1_proxy.py, transport_bridge.py,
        protocol_const.py): how it frames, sends CALL_ME and finds the remote
@@ -45,6 +46,12 @@ _HW_2026_10_27 = (
     "subnet than the hub, with the X2's MQTT link and Home Assistant's MQTT integration running"
 )
 
+_HW_2026_12_22 = (
+    "2026-12-22, the owner's X2 (firmware 9, one remote paired, in slot 1), driven with this repo's command line "
+    "(doctor, check, call) from a laptop on the hub's LAN, the owner in the room: first directly (no server), then "
+    "through sofabaton-x-server 0.4.0 (library 0.2.9) started on that laptop for the run, without MQTT configured"
+)
+
 ASSUMPTIONS: tuple[Assumption, ...] = (
     # --- sofabaton-x-server (any model) -----------------------------------------------------
     Assumption(
@@ -52,9 +59,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "sofabaton-x-server 0.2.4 and 0.4.0 serve the routes and response fields we use under /api/v1 (0.3.0 and "
         "0.4.0 only add fields and routes).",
         "[S] OpenAPI document recorded from a running 0.2.4, and the one committed upstream at tag "
-        "sofabaton-x-server-v0.4.0 (not recorded from a running server); test_openapi_contract.py checks every field "
-        "we read against both",
+        "sofabaton-x-server-v0.4.0 (the same document a running 0.4.0 serves, compared 2026-12-22); "
+        "test_openapi_contract.py checks every field we read against both",
         "high",
+        status="hardware-verified",
+        note=_HW_2026_12_22 + ": doctor found the server, the hub's session, its identity and its catalog (5 "
+        "activities, 6 devices), with no version warning. The running server's /api/v1/openapi.json was identical to "
+        "the committed 0.4.0 fixture. A doctor --dump capture (tests/fixtures/recorded/home.json) replays through "
+        "test_recorded.py. Every route we use answered as the code expects: hubs, status, info, activity, the "
+        "catalog and a device's commands, start, stop, send and find-remote. Not covered: a 0.2.x server with a hub "
+        "attached, the presses route with a press in it, an X1 or X1S.",
     ),
     Assumption(
         "S-REST-MODES",
@@ -69,6 +83,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "detail str(err)) and sofabaton-x 0.2.9's aio.py (_ensure_hub_identified: the HubNotIdentifiedError text); "
         "never seen on a hub",
         "medium",
+        note="Partial, " + _HW_2026_12_22 + ": with the Sofabaton app open on a phone (connected through the "
+        "server's proxy), status said mode 'observe' and app_connected true; press_button was refused by this server "
+        "before any request, and a hand-made POST to the send route got 409, type 'send_refused', title 'The hub "
+        "refused the command', detail 'the proxy does not own the hub right now', mode 'observe'. Closing the app "
+        "brought mode 'control' back. Not seen: the 409 for start, stop and find-remote in observe mode, any 503 "
+        "(the hub would have to be unplugged), and the not-identified 503. Those keep the status where it is.",
     ),
     Assumption(
         "S-REST-MATTER",
@@ -84,6 +104,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "A start/stop is confirmed when GET /activity shows the change; the power macro finishes within 30 s.",
         "[S] route semantics; 30 s is our timeout",
         "low",
+        status="hardware-verified",
+        note=_HW_2026_12_22 + ': start_activity "Watch TV" returned done after 4.8 s and power_off after 4.7 s, each '
+        "once GET /activity showed the change. The owner saw the TV and receiver come on and later turn off; a "
+        "volume press 19 s after the start changed the volume, so the power macro had finished by then. Whether the "
+        "devices were fully on at the moment done came back was not timed. One activity, started from another "
+        "running activity (Listen to Music), on an X2 only.",
     ),
     Assumption(
         "S-X1-NO-MQTT",
@@ -251,8 +277,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "[L] 0.2.9 x1_proxy.record_banner_payload reads payload[12]; a comment in its hub_versions.py says 'byte 6' "
         "for the same value",
         "medium",
-        note="Used only to report a version (doctor, and firmware_version in get_status after a find_remote). "
-        "HARDWARE_VALIDATION.md step 8a compares it with the number the Sofabaton app shows.",
+        status="hardware-verified",
+        note=_HW_2026_12_22 + ": doctor read firmware 9 from the banner of a direct session, and the Sofabaton app "
+        "showed firmware 9 for the hub (read by the owner; the app offered 10 as an update). sofabaton-x-server 0.4.0 "
+        "reported 9 too, but it reads the same byte with the same library, so only the app is a second source. One "
+        "X2 and one value; a number above 255 or another model's banner was not seen. Used only to report a version "
+        "(doctor, and firmware_version in get_status after a find_remote).",
     ),
     Assumption(
         "S-DIRECT-FIND",
@@ -277,15 +307,27 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "[L] 0.2.9 proxy_x2_remotes.py (_x2_find_remote_target, read_x2_paired_devices) and remote_sync_frames.py "
         "(parse_x2_paired_row, x2_target); its changelog 0.2.6 says a fixed target reached only the first remote slot",
         "medium",
-        note="Not seen on a real X2 by this server: neither the request, nor its rows, nor a second remote. Only a "
-        "row whose type is 0 and whose bit is exactly one of the five remote bits counts (the library ORs any "
-        "remote row's bit). HARDWARE_VALIDATION.md step 8a.",
+        status="hardware-verified",
+        note=_HW_2026_12_22 + ": the X2 answered X2_REMOTE_LIST (payload 00) well inside the 2 s (each whole find "
+        "call took 2.5 s, 1 s of it the linger), no remote beeped during the read, and the rows decoded to one "
+        "remote in slot 1, which is what the owner has paired. doctor said 'would address remote 1, from the hub's "
+        "paired list', find_remote sent 03 23 00 00 08 'from the hub's paired list' (not the fallback), and the "
+        "owner heard that remote beep. Limits, all still as read from the library: the rows were seen only as this "
+        "server decoded them (no wire log, so the 51-byte length and the offsets are confirmed only in that they gave "
+        "the right answer); slot 1's bit is also the fallback's, so the beep alone does not tell the two apart; a "
+        "remote in slots 2 to 5, a second remote, a repeater, an RF device, the nothing-paired status (0x07) and the "
+        "updating status (0x11) were not seen. Only a row whose type is 0 and whose bit is exactly one of the five "
+        "remote bits counts (the library ORs any remote row's bit).",
     ),
     Assumption(
         "S-DIRECT-LINGER",
         "Holding the session 1 s after FIND_REMOTE_X2 before hanging up is enough for the hub to act on it.",
         "none: our choice. The probe that worked held the session about 4 s",
         "low",
+        status="hardware-verified",
+        note=_HW_2026_12_22 + ": two direct find_remote calls, each hanging up 1 s after the frame. The owner "
+        "confirmed the beep for the first; the second went out the same way and the owner was not asked about it. "
+        "Firmware 9 only.",
     ),
     Assumption(
         "S-DIRECT-EXCLUSIVE",
@@ -294,6 +336,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "[M] connection-flow.md (the hub stops advertising while the app is connected); [L] only sends CALL_ME while "
         "it isn't connected. Inferred, not measured",
         "medium",
+        status="hardware-verified",
+        note=_HW_2026_12_22 + ": while sofabaton-x-server held the hub's session and the Sofabaton app was connected "
+        "through its proxy, a direct find_remote (on another connect-back port, since the server had 8200 on the same "
+        "machine) timed out after 10 s with the close-the-app advice. Afterwards the server still reported the hub "
+        "and the app connected, and the owner saw the app keep working and heard no beep. With the server stopped, "
+        "the same command on the same port connected back in 0.12 s, so the timeout was the hub and not the port. Not "
+        "tried: the app connected to the hub on its own, with no proxy in between.",
     ),
 )
 

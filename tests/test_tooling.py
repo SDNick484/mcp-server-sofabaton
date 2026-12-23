@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from sofabaton_mcp.api import ServerAPI
-from sofabaton_mcp.assumptions import ASSUMPTIONS
+from sofabaton_mcp.assumptions import ASSUMPTIONS, unverified
 from sofabaton_mcp.config import MqttSettings, Settings
 from sofabaton_mcp.doctor import Report, listen, render, run_doctor, to_json
 from sofabaton_mcp.logsafe import redact
@@ -55,7 +55,9 @@ async def test_doctor_all_good_over_rest(fake):
     text = render(report)
     assert "OK   identity  X2 'Living Room X2', firmware 300, MAC xxxxxxxx56EF" in text
     assert "All checks passed." in text
-    assert "S-REST-API" in text  # the unverified assumptions are listed every time
+    # The unverified assumptions are listed every time. The example comes from the registry, not a fixed id:
+    # a fixed one stops being listed the day a hardware run verifies it.
+    assert f"   {unverified()[0].id}" in text
 
 
 def test_doctor_lists_contradicted_assumptions_before_the_unconfirmed_ones():

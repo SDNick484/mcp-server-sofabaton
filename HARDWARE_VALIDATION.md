@@ -1,7 +1,10 @@
 # Hardware validation (Sofabaton)
 
-Everything in this repo has been verified **against the simulator only**. This is the
-checklist for the first session with a real hub. The steps are ordered so each one depends only
+This is the checklist for a session with a real hub. Much of it has now run on one X2: steps 6 to 8
+over MQTT (2026-10-16), the first rows of step 8a (2026-10-27), and steps 1 to 5 and the rest of 8a
+(2026-12-22, against sofabaton-x-server 0.4.0). Steps 9 to 11, a 0.2.x server with a hub, and an
+X1 or X1S have not been run. "Which step confirms what" at the end says what is still verified
+against the simulator only. The steps are ordered so each one depends only
 on the ones before it. Each step names the assumptions it confirms (ids from
 `src/sofabaton_mcp/assumptions.py`; the evidence behind each is in [PROTOCOL.md](PROTOCOL.md)).
 
@@ -21,7 +24,7 @@ Install on any machine on the LAN (the LXC is fine) and run the tests first:
 git clone https://github.com/SDNick484/mcp-server-sofabaton.git && cd mcp-server-sofabaton
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q          # expect: all passed, 1 skipped (no recordings yet)
+pytest -q          # expect: all passed
 export SOFABATON_URL=http://<server>:8480
 ```
 
@@ -73,6 +76,13 @@ IP addresses are redacted.
 
 Confirms: **S-REST-API** (the server half; if `test_recorded` passes).
 
+**Observed 2026-12-22** (an X2 on firmware 9, sofabaton-x-server 0.4.0 started on a laptop on the hub's LAN for the run, no MQTT configured, the owner in the room):
+- `doctor`: `OK server sofabaton-x-server 0.4.0`, `session up, mode control`, `X2 'X2 HUB', firmware 9`,
+  `5 activities, 6 devices over REST`, no version warning, `All checks passed.`
+- The running server's `/api/v1/openapi.json` was identical to `tests/fixtures/sofabaton-x-server-0.4.0.openapi.json`.
+- `doctor --dump`, copied to `tests/fixtures/recorded/home.json`: `pytest -q tests/test_recorded.py`, 4 passed.
+- **S-REST-API: verified.** Not run: a 0.2.x server with a hub attached.
+
 ## 2. The names the model will use
 
 ```sh
@@ -88,6 +98,11 @@ and a macro and a favorite from `call list_commands target="$ACT"`.
 ACT="Watch Shield"; DEV="Onkyo Receiver"; CMD="Input HDMI 2"     # yours here
 ```
 
+**Observed 2026-12-22** (same run as step 1): `check` printed `Hub: X2 HUB (X2)`, `Commands go via: server`,
+the running activity, 5 activities and 6 devices. `list_commands` on a device listed its 57 commands; on the
+activity that was running (one with no macros or favorites) it listed none. No macro or favorite was
+picked, so none was sent in step 4.
+
 ## 3. Dry run
 
 ```sh
@@ -96,6 +111,10 @@ mcp-server-sofabaton call --dry-run start_activity activity="$ACT"
 
 Expected: `"outcome": "dry_run"`, and `sent` shows the exact `POST .../activities/<id>/start`
 that would go out. Nothing happens on the TV.
+
+**Observed 2026-12-22** (same run): `"outcome": "dry_run"`, `"via": "server"`, and `sent` showed the one
+`POST .../activities/101/start`. Nothing happened in the room. Note that the hub id in that path is the
+hub's MAC, written out in full: the server uses it as the id, and tool results don't redact it.
 
 ## 4. Start, press and stop through the server
 
@@ -118,6 +137,15 @@ returns `"outcome": "done"`.
 
 Confirms: **S-REST-START** (if the time was under 30 s and `done` came after the TV was on).
 
+**Observed 2026-12-22** (same run; another activity was running when it began). The owner watched each one:
+- `start_activity`: `done`, `via: server`, after 4.8 s. The TV and receiver switched to the new activity.
+- `press_button button=VOL_UP repeat=2`, 19 s after the start: `done`; the volume went up two steps.
+- `send_command` with the receiver's `Mute`, twice, 7 s apart: `done` both times; it muted, then unmuted.
+- `find_remote` through the server: `done`; the remote beeped.
+- `power_off`: `done` after 4.7 s; everything turned off.
+- **S-REST-START: verified.** Not timed: whether the devices were fully on at the moment `done` came back
+  (they were by the volume press). Not run: a macro and a favorite through the server.
+
 ## 5. When the Sofabaton app is open (server only)
 
 Open the Sofabaton app on a phone, so it connects to the hub through sofabaton-x-server's
@@ -136,6 +164,18 @@ Close the app and check that `doctor` shows `mode control` again.
 
 Confirms: **S-REST-MODES** (the 409 in observe mode). If the press fails some other way,
 capture `call get_status` and the error.
+
+**Observed 2026-12-22** (same run; the Sofabaton app opened on a phone and connected through the server's proxy):
+- `get_status`: `"mode": "observe"`, `app_connected: true`, capabilities reduced to `catalog`, `presses`,
+  `hub_info`, and the two limitations as expected.
+- `press_button button=VOL_UP`: refused with `... (observe mode), so commands are refused; close the app on
+  every phone and tablet ...`. This server refuses it before asking, so no request reached the server.
+- One `POST .../send` made by hand, to see the server's own answer: `409`, `type` `send_refused`, `detail`
+  `the proxy does not own the hub right now`, `mode` `observe`.
+- The owner read the hub's firmware in the app: 9 (with 10 offered as an update).
+- App closed: `doctor` showed `mode control` again.
+- **S-REST-MODES: still simulator-only, partly seen.** The observe-mode 409 for `send` holds. Not seen: the
+  409 for start, stop and find-remote, any 503 (the hub would have to be unplugged), and the not-identified 503.
 
 ---
 
@@ -278,8 +318,8 @@ there disagrees with it, so check it against the app:
 3. Record both numbers in the assumption's `note`: `hardware-verified` if they match (say how the app
    writes it, if it isn't a plain number), `hardware-contradicted` if they don't. Close the app again.
 
-**S-DIRECT-PAIRED:** the paired-list request and its rows are from sofabaton-x's code and have not been
-seen on a real X2 by this server. Pair state decides what to expect:
+**S-DIRECT-PAIRED:** the paired-list request and its rows are from sofabaton-x's code. They have been seen on
+one X2 with one remote, in slot 1 (2026-12-22); any other pairing is new. Pair state decides what to expect:
 
 1. With the Sofabaton app closed, run `doctor` and read `would address ...`. If the remote is in slot 1 it
    says `remote 1`; a remote in another slot should say that slot's number, which the app's remote list shows.
@@ -298,6 +338,24 @@ held on for about 4 s). If `call find_remote` reports success but the remote sta
 **S-DIRECT-EXCLUSIVE:** what matters is that the app isn't kicked off. If the app loses its
 connection, or the remote beeps anyway, record that in the note: it changes the error message
 and the warning in the README.
+
+**Observed 2026-12-22** (an X2 on firmware 9 with one remote paired, in slot 1; this repo's command line on a
+laptop on the hub's LAN, `SOFABATON_URL=none`, the Sofabaton app closed, the owner in the room):
+- `doctor`: `OK direct X2 connected back in 0.17s and sent its banner (firmware 9) ... it would address
+  remote 1, from the hub's paired list`. Nothing beeped.
+- `call find_remote -v`: connected back in 0.16 s; `sent` ended `TCP FIND_REMOTE_X2 (03 23 00 00 08): remote 1,
+  from the hub's paired list`; the whole call took 2.5 s. The owner heard the remote beep, and has one remote.
+- Firmware: the app showed 9, the same as `doctor`. **S-DIRECT-FIRMWARE: verified.**
+- **S-DIRECT-PAIRED: verified, for one remote in slot 1.** The list was read and used. Slot 1's bit is also
+  the fallback's, so the beep alone would not tell them apart; `sent` naming the paired list does. The rows
+  were not logged from the wire. Not run: the optional row with a second remote; a repeater.
+- **S-DIRECT-LINGER: verified** (the 1 s was enough, twice).
+- **S-DIRECT-EXCLUSIVE: verified, with a proxy holding the hub.** Not done as the row says (the app alone):
+  sofabaton-x-server held the hub's session and the app was connected through it. `call find_remote`, with
+  `SOFABATON_DIRECT_PORT=8201` because the server had 8200 on the same machine, was refused after 10 s with
+  `The hub didn't connect back within 10s ... close the Sofabaton app ...`. The server still reported the hub
+  and the app connected, the owner saw the app keep working, and nothing beeped. With the server stopped, the
+  same command on 8201 connected back in 0.12 s and sent the frame (the owner was not asked about that beep).
 
 **S-MQTT-FAVORITE** is the least certain (one source, and a firmware quirk). If the favorite
 goes to the wrong device or nothing happens, record what did happen.
@@ -346,9 +404,9 @@ something odd, the tool descriptions are what to fix.
 
 | Assumption             | Step   | Confidence before | Can an X2 owner confirm it?                      |
 | ---------------------- | ------ | ----------------- | ------------------------------------------------ |
-| `S-REST-API`           | 1      | high              | yes                                              |
-| `S-REST-MODES`         | 5      | medium            | yes (the 409; the 503 needs the hub unplugged)   |
-| `S-REST-START`         | 4      | low               | yes                                              |
+| `S-REST-API`           | 1      | high              | yes (verified 2026-12-22 on 0.4.0)               |
+| `S-REST-MODES`         | 5      | medium            | yes (the 409: seen 2026-12-22 for send; the 503 needs the hub unplugged) |
+| `S-REST-START`         | 4      | low               | yes (verified 2026-12-22: under 5 s)             |
 | `S-REST-MATTER`        | none   | medium            | no: needs an X2 linked to a Matter controller. Stays simulator-only |
 | `S-X1-NO-MQTT`         | none   | high              | no: needs an X1 or X1S. Stays simulator-only     |
 | `S-MQTT-UP`            | 7      | high              | yes (seen 2026-10-16: a remote button press)     |
@@ -367,11 +425,11 @@ something odd, the tool descriptions are what to fix.
 | `S-MQTT-SETTLE`        | 7, 8   | low               | yes (seen 2026-10-16: ~5 s for Watch TV)         |
 | `S-DIRECT-CALL-ME`     | 8a     | high              | yes (seen 2026-10-27: 0.13 s, across subnets)    |
 | `S-DIRECT-BANNER`      | 8a     | high              | yes for the X2 (seen 2026-10-27: 0x1502)         |
-| `S-DIRECT-FIRMWARE`    | 8a     | medium            | yes: compare with the version in the app         |
+| `S-DIRECT-FIRMWARE`    | 8a     | medium            | yes (verified 2026-12-22: 9, as in the app)      |
 | `S-DIRECT-FIND`        | 8a     | high              | yes (seen 2026-10-27: beeped, no reply)          |
-| `S-DIRECT-PAIRED`      | 8a     | medium            | yes: the remote in its slot beeps; a second paired remote is optional |
-| `S-DIRECT-LINGER`      | 8a     | low               | yes                                              |
-| `S-DIRECT-EXCLUSIVE`   | 8a     | medium            | yes                                              |
+| `S-DIRECT-PAIRED`      | 8a     | medium            | yes (verified 2026-12-22 with one remote; a second is optional)       |
+| `S-DIRECT-LINGER`      | 8a     | low               | yes (verified 2026-12-22)                        |
+| `S-DIRECT-EXCLUSIVE`   | 8a     | medium            | yes (verified 2026-12-22, with a proxy holding the hub) |
 
 ## What to send back if something fails
 

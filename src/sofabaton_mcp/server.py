@@ -12,7 +12,8 @@ failing vaguely. The server instructions say the MQTT features are X2-only.
 
 Docstrings are the model's documentation; signatures become JSON Schema.
 
-Status: verified against the simulator only (see assumptions.py).
+Status: each path has run on a real X2 (MQTT, the direct find-remote, and sofabaton-x-server 0.4.0); what is
+still simulator-only is listed in assumptions.py.
 """
 
 from __future__ import annotations
