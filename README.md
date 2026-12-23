@@ -12,8 +12,9 @@ An **X2** can also be reached over **MQTT**, either on its own or alongside the 
 live activity state, and keeps the hub controllable while the Sofabaton app is open. Every
 response tells the model which model it's talking to and what that hub can and can't do.
 
-> **Status: alpha, looking for testers.** Tested on one X2 over MQTT (see [Tested on](#tested-on)).
-> The sofabaton-x-server path, and so every X1 and X1S, has run only against the simulator. If you
+> **Status: alpha, looking for testers.** Tested on one X2: over MQTT, directly, and through
+> sofabaton-x-server 0.4.0 (see [Tested on](#tested-on)). No X1 or X1S has been tried, and a server
+> older than 0.4.0 has run only without a hub. If you
 > have a Sofabaton hub, a report of what does and doesn't work on yours is the most useful thing
 > you can send: [open a hardware report](https://github.com/SDNick484/mcp-server-sofabaton/issues/new?template=hardware_report.yml).
 
@@ -23,7 +24,7 @@ Not affiliated with Sofabaton.
 
 | | |
 | --- | --- |
-| Hub | One Sofabaton **X2**, over **MQTT only** (no sofabaton-x-server). Firmware unknown: MQTT doesn't report it |
+| Hub | One Sofabaton **X2**, firmware 9, one remote paired. Day to day over **MQTT only** (no sofabaton-x-server); sofabaton-x-server 0.4.0 was run against it for one session (2026-12-22) |
 | Broker | Home Assistant's Mosquitto add-on |
 | Server | Alpine Linux in a Proxmox LXC, Python 3.14, as the OpenRC service in `deploy/alpine/` |
 | Client | Claude, over Streamable HTTP through a Cloudflare Tunnel with Cloudflare Access |
@@ -45,6 +46,14 @@ requests like that.
 hub's own protocol (`SOFABATON_HUB_IP`). The hub connected back in 0.13 s across subnets, the remote
 beeped, and the X2's MQTT link carried on. The hub doesn't acknowledge it, so the beep is the only
 confirmation.
+
+**Seen working on that X2 (2026-12-22):** the sofabaton-x-server path, against server 0.4.0: `doctor`,
+the names, a dry run, starting an activity and powering it off (each `done` in under 5 s), buttons, a
+device command, and find-remote, all seen in the room. With the Sofabaton app open, the server went to
+observe mode and commands were refused. Directly (no server), the X2 answered the paired-remote list, the
+firmware number from its banner matched the app, and a direct session timed out without disturbing the
+server and app that held the hub. Still not seen: a 503 from the server (the hub would have to be
+unplugged), a second remote or a repeater in the paired list, an X1 or X1S.
 
 **Not tested on hardware yet:** the X1 and X1S, sofabaton-x-server with any hub, an X2 on both
 paths at once, more than one hub, brokers other than Mosquitto, and other firmware. Each detail
@@ -530,9 +539,9 @@ hub; the rest are verified against the simulator only (details and sources in [P
 
 | Assumption             | Confidence | Status         |
 | ---------------------- | ---------- | -------------- |
-| `S-REST-API`           | high       | simulator-only |
+| `S-REST-API`           | high       | hardware-verified |
 | `S-REST-MODES`         | medium     | simulator-only |
-| `S-REST-START`         | low        | simulator-only |
+| `S-REST-START`         | low        | hardware-verified |
 | `S-REST-MATTER`        | medium     | simulator-only |
 | `S-X1-NO-MQTT`         | high       | simulator-only |
 | `S-MQTT-UP`            | high       | hardware-verified |
@@ -551,11 +560,11 @@ hub; the rest are verified against the simulator only (details and sources in [P
 | `S-MQTT-SETTLE`        | low        | hardware-verified |
 | `S-DIRECT-CALL-ME`     | high       | hardware-verified |
 | `S-DIRECT-BANNER`      | high       | hardware-verified |
-| `S-DIRECT-FIRMWARE`    | medium     | simulator-only |
+| `S-DIRECT-FIRMWARE`    | medium     | hardware-verified |
 | `S-DIRECT-FIND`        | high       | hardware-verified |
-| `S-DIRECT-PAIRED`      | medium     | simulator-only |
-| `S-DIRECT-LINGER`      | low        | simulator-only |
-| `S-DIRECT-EXCLUSIVE`   | medium     | simulator-only |
+| `S-DIRECT-PAIRED`      | medium     | hardware-verified |
+| `S-DIRECT-LINGER`      | low        | hardware-verified |
+| `S-DIRECT-EXCLUSIVE`   | medium     | hardware-verified |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 

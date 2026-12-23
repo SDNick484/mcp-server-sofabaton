@@ -13,8 +13,10 @@ Every file there is checked:
 The dump replaces the MAC with <MAC>, and our topics are built from whatever
 MAC string we're given, so topics("<MAC>") matches the recording directly.
 
-Until a recording exists the per-file tests skip; the self-test below records
-one from the simulator so this replay code is itself tested.
+home.json is the first recording: the server part, from sofabaton-x-server 0.4.0
+with an X2 attached (2026-12-22). No recording has an mqtt part yet. The
+self-test below records one from the simulator so this replay code is itself
+tested.
 """
 
 from __future__ import annotations

@@ -1,0 +1,178 @@
+{
+ "server": {
+  "version": "0.4.0",
+  "info": {
+   "known": true,
+   "model": "X2",
+   "name": "X2 HUB",
+   "mac": "xxxxxxxx6804",
+   "firmware_version": 9,
+   "production_batch": "20221120",
+   "firmware_min_supported": 5,
+   "firmware_min_recommended": 9,
+   "firmware_unsupported": false,
+   "firmware_outdated": false
+  },
+  "activities": [
+   {
+    "activity_id": 101,
+    "name": "Watch TV",
+    "active": false,
+    "needs_confirm": false,
+    "sort": 1,
+    "icon": 18,
+    "color_id": 3
+   },
+   {
+    "activity_id": 102,
+    "name": "Play PS5",
+    "active": false,
+    "needs_confirm": false,
+    "sort": 2,
+    "icon": 41,
+    "color_id": 11
+   },
+   {
+    "activity_id": 103,
+    "name": "Play Xbox",
+    "active": false,
+    "needs_confirm": false,
+    "sort": 3,
+    "icon": 44,
+    "color_id": 5
+   },
+   {
+    "activity_id": 104,
+    "name": "Watch a Bluray",
+    "active": false,
+    "needs_confirm": false,
+    "sort": 4,
+    "icon": 21,
+    "color_id": 4
+   },
+   {
+    "activity_id": 105,
+    "name": "Listen to Music",
+    "active": true,
+    "needs_confirm": false,
+    "sort": 5,
+    "icon": 3,
+    "color_id": 6
+   }
+  ],
+  "devices": [
+   {
+    "device_id": 2,
+    "name": "Playstation 5",
+    "brand": "PlayStation",
+    "device_class": "bluetooth",
+    "device_class_code": 3,
+    "power_state": 1,
+    "idle_behavior": null,
+    "sort": 1,
+    "icon": 41,
+    "color_id": 7,
+    "emitters": [
+     0,
+     0,
+     7
+    ]
+   },
+   {
+    "device_id": 1,
+    "name": "TV",
+    "brand": "LG",
+    "device_class": "ir",
+    "device_class_code": 13,
+    "power_state": 1,
+    "idle_behavior": null,
+    "sort": 2,
+    "icon": 1,
+    "color_id": 3,
+    "emitters": [
+     0,
+     0,
+     7
+    ]
+   },
+   {
+    "device_id": 3,
+    "name": "Receiver",
+    "brand": "Onkyo",
+    "device_class": "ir",
+    "device_class_code": 13,
+    "power_state": 1,
+    "idle_behavior": null,
+    "sort": 3,
+    "icon": 11,
+    "color_id": 1,
+    "emitters": [
+     0,
+     0,
+     2
+    ]
+   },
+   {
+    "device_id": 4,
+    "name": "Xbox Series X",
+    "brand": "Microsoft",
+    "device_class": "ir",
+    "device_class_code": 13,
+    "power_state": 0,
+    "idle_behavior": null,
+    "sort": 4,
+    "icon": 44,
+    "color_id": 5,
+    "emitters": [
+     0,
+     0,
+     4
+    ]
+   },
+   {
+    "device_id": 5,
+    "name": "4K Bluray Player",
+    "brand": "Sony",
+    "device_class": "ir",
+    "device_class_code": 13,
+    "power_state": 0,
+    "idle_behavior": null,
+    "sort": 5,
+    "icon": 32,
+    "color_id": 4,
+    "emitters": [
+     0,
+     0,
+     2
+    ]
+   },
+   {
+    "device_id": 6,
+    "name": "Home Assistant",
+    "brand": null,
+    "device_class": "wifi_mqtt",
+    "device_class_code": 32,
+    "power_state": 0,
+    "idle_behavior": null,
+    "sort": 6,
+    "icon": 34,
+    "color_id": 12,
+    "emitters": [
+     0,
+     0,
+     7
+    ]
+   }
+  ]
+ },
+ "_meta": {
+  "captured_at": "2026-12-23T04:31:34+00:00",
+  "versions": {
+   "python": "3.14.11",
+   "mcp-server-sofabaton": "0.5.0",
+   "mcp": "2.4.1",
+   "httpx": "0.29.0",
+   "aiomqtt": "2.5.1"
+  }
+ }
+}

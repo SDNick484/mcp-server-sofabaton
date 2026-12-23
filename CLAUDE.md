@@ -104,7 +104,7 @@ explain the reasoning behind non-obvious changes instead of only making them.
   volume cap is separate from tiers. Tests call tools through the in-process `Client`, never the bare
   function (a tiered tool refuses a direct call).
 
-## sofabaton-x-server facts (checked against 0.2.4, 2026-10, and 0.4.0, 2026-12)
+## sofabaton-x-server facts (checked against 0.2.4, 2026-10, and 0.4.0, 2026-12; 0.4.0 also run with an X2)
 
 - API under `/api/v1`; `/api/v1/openapi.json` is served but not listed in itself. Hub ids come from
   `GET /hubs`.
@@ -140,8 +140,14 @@ targets over MQTT are refused up front (`S-MQTT-DEVICE-KEYS`). The same day, con
 Claude (start, power off, buttons, a macro, favorites, the settle window, `<MAC>/up`) was confirmed; a
 burst of unanswered requests wedged the X2 until a power cycle (`S-MQTT-SERIAL` note). On 2026-10-27, find-remote
 directly over the hub's TCP protocol (no server) worked on the same X2: connect-back in 0.13 s across
-subnets, the remote beeped, no reply frame, MQTT unaffected (`S-DIRECT-*`). The
-sofabaton-x-server path and the X1/X1S are simulator-only.
+subnets, the remote beeped, no reply frame, MQTT unaffected (`S-DIRECT-*`). On 2026-12-22, from a laptop
+on the hub's LAN: the sofabaton-x-server path against server 0.4.0 on the same X2 (`doctor`, a capture that
+replays, start, buttons, a device command, find-remote, power off, and the observe-mode refusal with the app
+open: `S-REST-API`, `S-REST-START`, and the observe half of `S-REST-MODES`), and directly, the paired-remote list
+with one remote, the banner's firmware number against the app, and a direct session timing out while the server
+held the hub (`S-DIRECT-PAIRED`, `S-DIRECT-FIRMWARE`, `S-DIRECT-LINGER`, `S-DIRECT-EXCLUSIVE`). Still
+simulator-only: any 503 from the server, the Matter device, a second remote or a repeater in the paired list, MQTT
+alongside the server, and the X1/X1S.
 HARDWARE_VALIDATION.md is the checklist. Captures from
 `doctor --dump` go in `tests/fixtures/recorded/`.
 
