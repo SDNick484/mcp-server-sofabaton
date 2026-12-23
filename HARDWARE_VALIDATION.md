@@ -346,6 +346,9 @@ laptop on the hub's LAN, `SOFABATON_URL=none`, the Sofabaton app closed, the own
 - `call find_remote -v`: connected back in 0.16 s; `sent` ended `TCP FIND_REMOTE_X2 (03 23 00 00 08): remote 1,
   from the hub's paired list`; the whole call took 2.5 s. The owner heard the remote beep, and has one remote.
 - Firmware: the app showed 9, the same as `doctor`. **S-DIRECT-FIRMWARE: verified.**
+- Later the same day the owner updated the hub to firmware 10 in the app. `doctor` then said `(firmware 10)` and
+  again `it would address remote 1, from the hub's paired list`. Read only: no `find_remote` was sent on
+  firmware 10, and nothing else in this checklist has been rerun on it.
 - **S-DIRECT-PAIRED: verified, for one remote in slot 1.** The list was read and used. Slot 1's bit is also
   the fallback's, so the beep alone would not tell them apart; `sent` naming the paired list does. The rows
   were not logged from the wire. Not run: the optional row with a second remote; a repeater.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Hardware note, 2026-12-22: after the X2 was updated from firmware 9 to 10, `doctor` read 10 from the banner and still read the paired-remote list. The notes for `S-DIRECT-FIRMWARE` and `S-DIRECT-PAIRED` say so. Nothing else has been rerun on firmware 10.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

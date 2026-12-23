@@ -282,7 +282,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "showed firmware 9 for the hub (read by the owner; the app offered 10 as an update). sofabaton-x-server 0.4.0 "
         "reported 9 too, but it reads the same byte with the same library, so only the app is a second source. One "
         "X2 and one value; a number above 255 or another model's banner was not seen. Used only to report a version "
-        "(doctor, and firmware_version in get_status after a find_remote).",
+        "(doctor, and firmware_version in get_status after a find_remote). Later the same day the owner updated the "
+        "hub to firmware 10 in the app, and doctor then read 10 from the banner: a second value that matches.",
     ),
     Assumption(
         "S-DIRECT-FIND",
@@ -317,7 +318,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "the right answer); slot 1's bit is also the fallback's, so the beep alone does not tell the two apart; a "
         "remote in slots 2 to 5, a second remote, a repeater, an RF device, the nothing-paired status (0x07) and the "
         "updating status (0x11) were not seen. Only a row whose type is 0 and whose bit is exactly one of the five "
-        "remote bits counts (the library ORs any remote row's bit).",
+        "remote bits counts (the library ORs any remote row's bit). After the hub was updated to firmware 10 the "
+        "same day, doctor read the list again and named the same remote; no find was sent on firmware 10.",
     ),
     Assumption(
         "S-DIRECT-LINGER",

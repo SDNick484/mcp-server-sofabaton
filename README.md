@@ -24,7 +24,7 @@ Not affiliated with Sofabaton.
 
 | | |
 | --- | --- |
-| Hub | One Sofabaton **X2**, firmware 9, one remote paired. Day to day over **MQTT only** (no sofabaton-x-server); sofabaton-x-server 0.4.0 was run against it for one session (2026-12-22) |
+| Hub | One Sofabaton **X2**, one remote paired, on firmware 9 for everything below (updated to 10 on 2026-12-22, after the last run). Day to day over **MQTT only** (no sofabaton-x-server); sofabaton-x-server 0.4.0 was run against it for one session (2026-12-22) |
 | Broker | Home Assistant's Mosquitto add-on |
 | Server | Alpine Linux in a Proxmox LXC, Python 3.14, as the OpenRC service in `deploy/alpine/` |
 | Client | Claude, over Streamable HTTP through a Cloudflare Tunnel with Cloudflare Access |
