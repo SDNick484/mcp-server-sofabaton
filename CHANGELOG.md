@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 ### Added
 
 - `sofabaton_get_status` reports `firmware_version` and `firmware_unsupported` (null when unknown). When sofabaton-x-server says the firmware is unsupported, status adds a limitation and `doctor` a warning to update the hub in the Sofabaton app. Nothing is disabled or refused.
