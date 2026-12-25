@@ -271,7 +271,7 @@ def test_missing_aiomqtt_is_a_problem_not_a_crash(env, monkeypatch):
 @pytest.mark.parametrize(
     ("raw", "safe"),
     [
-        ("hub at 192.168.1.40", "hub at x.x.x.40"),
+        ("hub at 192.0.2.40", "hub at x.x.x.40"),
         ("loopback 127.0.0.1 stays", "loopback 127.0.0.1 stays"),
         ("mac 02:ab:34:cd:56:ef", "mac xx:xx:xx:xx:56:ef"),
         ("topic activity/02AB34CD56EF/list", "topic activity/xxxxxxxx56EF/list"),

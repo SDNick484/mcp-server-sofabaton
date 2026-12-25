@@ -159,18 +159,18 @@ Typical setups:
 
 ```sh
 # X1 / X1S, or an X2 without MQTT
-SOFABATON_URL=http://192.168.1.70:8480
+SOFABATON_URL=http://192.0.2.70:8480
 
 # X2, both paths (recommended)
-SOFABATON_URL=http://192.168.1.70:8480
-SOFABATON_MQTT_URL=mqtt://sofabaton@192.168.1.10:1883
+SOFABATON_URL=http://192.0.2.70:8480
+SOFABATON_MQTT_URL=mqtt://sofabaton@192.0.2.10:1883
 SOFABATON_MQTT_PASSWORD_FILE=/etc/mcp/sofabaton-mqtt.pw
 
 # X2, MQTT only (no sofabaton-x-server)
 SOFABATON_URL=none
-SOFABATON_MQTT_URL=mqtt://sofabaton:secret@192.168.1.10:1883
+SOFABATON_MQTT_URL=mqtt://sofabaton:secret@192.0.2.10:1883
 SOFABATON_MQTT_MAC=02:AB:34:CD:56:EF
-SOFABATON_HUB_IP=192.168.1.25        # optional: find_remote without a server
+SOFABATON_HUB_IP=192.0.2.25        # optional: find_remote without a server
 ```
 
 **Finding the remote without a server.** No MQTT topic makes the remote beep, but the hub's own
@@ -212,8 +212,8 @@ venv to manage. In Claude Desktop's `claude_desktop_config.json`:
       "command": "uvx",
       "args": ["mcp-server-sofabaton"],
       "env": {
-        "SOFABATON_URL": "http://192.168.1.70:8480",
-        "SOFABATON_MQTT_URL": "mqtt://sofabaton:secret@192.168.1.10:1883"
+        "SOFABATON_URL": "http://192.0.2.70:8480",
+        "SOFABATON_MQTT_URL": "mqtt://sofabaton:secret@192.0.2.10:1883"
       }
     }
   }
@@ -224,7 +224,7 @@ Or point `command` at the venv you installed into (`~/.venvs/sofabaton/bin/mcp-s
 Windows, `...\Scripts\mcp-server-sofabaton.exe`). Claude Desktop doesn't see your shell's `PATH`, so if it
 can't start `uvx`, give its full path (`which uvx`, or `where uvx` on Windows).
 
-For Claude Code: `claude mcp add sofabaton -e SOFABATON_URL=http://192.168.1.70:8480 -- uvx mcp-server-sofabaton`.
+For Claude Code: `claude mcp add sofabaton -e SOFABATON_URL=http://192.0.2.70:8480 -- uvx mcp-server-sofabaton`.
 
 Each client starts its own copy of the server, and each copy sends the X2 one MQTT request at a time. Two
 copies at once (Claude Desktop and Claude Code, say) haven't been tried against a real X2, which once stopped
