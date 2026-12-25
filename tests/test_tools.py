@@ -175,8 +175,8 @@ async def test_get_status(mcp_client, fake):
 
 
 async def test_get_status_masks_lan_topology(monkeypatch, fake):
-    monkeypatch.setenv("SOFABATON_URL", "http://192.168.1.50:8480/")
-    monkeypatch.setenv("SOFABATON_MQTT_URL", "mqtt://192.168.1.100:1883")
+    monkeypatch.setenv("SOFABATON_URL", "http://192.0.2.50:8480/")
+    monkeypatch.setenv("SOFABATON_MQTT_URL", "mqtt://192.0.2.100:1883")
     monkeypatch.setenv("SOFABATON_MQTT_MAC", "02AB34CD56EF")
     monkeypatch.setattr(MqttHub, "_run_forever", lambda self: asyncio.sleep(3600))
     use_fake(monkeypatch, fake)

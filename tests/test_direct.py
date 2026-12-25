@@ -541,9 +541,9 @@ async def test_through_the_mcp_tool(env, monkeypatch, broker, state, x2, hub_tcp
 # --- settings ------------------------------------------------------------------------------------
 def test_hub_ip_settings(env, monkeypatch):
     monkeypatch.setenv("SOFABATON_URL", "none")
-    monkeypatch.setenv("SOFABATON_HUB_IP", " 192.168.0.25 ")
+    monkeypatch.setenv("SOFABATON_HUB_IP", " 192.0.2.25 ")
     s = load_settings()
-    assert (s.hub_ip, s.direct_port) == ("192.168.0.25", 8200)
+    assert (s.hub_ip, s.direct_port) == ("192.0.2.25", 8200)
     monkeypatch.setenv("SOFABATON_DIRECT_PORT", "8299")
     assert load_settings().direct_port == 8299
 
@@ -557,7 +557,7 @@ def test_hub_ip_settings(env, monkeypatch):
 )
 def test_bad_direct_settings_are_reported(env, monkeypatch, var, value, problem):
     monkeypatch.setenv("SOFABATON_URL", "none")
-    monkeypatch.setenv("SOFABATON_HUB_IP", "192.168.0.25")
+    monkeypatch.setenv("SOFABATON_HUB_IP", "192.0.2.25")
     monkeypatch.setenv(var, value)
     s = load_settings()
     assert any(problem in p for p in s.problems)
@@ -566,7 +566,7 @@ def test_bad_direct_settings_are_reported(env, monkeypatch, var, value, problem)
 
 def test_hub_ip_is_ignored_with_a_server(env, monkeypatch):
     """The server holds the hub's only session (S-DIRECT-EXCLUSIVE): a direct session would only time out."""
-    monkeypatch.setenv("SOFABATON_HUB_IP", "192.168.0.25")
+    monkeypatch.setenv("SOFABATON_HUB_IP", "192.0.2.25")
     s = load_settings()
     assert s.hub_ip is None and any("SOFABATON_HUB_IP is ignored" in p for p in s.problems)
 

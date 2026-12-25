@@ -68,7 +68,7 @@
 
 ### Security
 
-- **Network Topology Masking:** Internal LAN endpoints in `sofabaton_get_status` payloads are sanitized: `server["url"]` via `mask_url` and `mqtt["broker"]` via `mask_host_port` (e.g. `http://192.168.1.50:8480` -> `http://x.x.x.50:8480`, `192.168.1.100:1883` -> `x.x.x.100:1883`) to prevent leaking internal network topology to LLM context over stdout while preserving loopback and hostnames.
+- **Network Topology Masking:** Internal LAN endpoints in `sofabaton_get_status` payloads are sanitized: `server["url"]` via `mask_url` and `mqtt["broker"]` via `mask_host_port` (e.g. `http://192.0.2.50:8480` -> `http://x.x.x.50:8480`, `192.0.2.100:1883` -> `x.x.x.100:1883`) to prevent leaking internal network topology to LLM context over stdout while preserving loopback and hostnames.
 
 ## [0.3.0] - 2026-10-27
 
