@@ -109,13 +109,17 @@ class MqttHub:
     async def start(self) -> None:
         self._task = asyncio.create_task(self._run_forever(), name="sofabaton-mqtt")
 
-    async def stop(self) -> None:
+    async def stop(self, budget: float = float("inf")) -> None:
+        """Stop the connection. `budget` caps the whole call, so a caller with its own deadline can share it."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + budget
         # Not cancel-and-await: aiomqtt waits for every acknowledgement with asyncio.wait_for, which on
         # Python 3.11 can drop the cancel (see stop_task and tests/test_mqtt.py's shutdown tests).
-        await stop_task(self._task, self.stop_timeout, "The MQTT connection")
+        await stop_task(self._task, min(self.stop_timeout, budget), "The MQTT connection")
         if self._abandoned is not None:
             # Not stop_task: cancelling this would defeat it. It ends on its own within abandon_timeout.
-            await asyncio.wait({self._abandoned}, timeout=self.abandon_timeout + self.disconnect_timeout + 1)
+            settle = self.abandon_timeout + self.disconnect_timeout + 1
+            await asyncio.wait({self._abandoned}, timeout=max(0.0, min(settle, deadline - loop.time())))
 
     def _make_client(self) -> Any:
         import aiomqtt

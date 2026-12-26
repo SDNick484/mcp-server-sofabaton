@@ -789,3 +789,22 @@ async def test_a_broker_can_shut_down_after_a_client_stopped_mid_connect(broker)
     stopping = asyncio.create_task(b.stop())
     done, _ = await asyncio.wait({stopping}, timeout=3)
     assert stopping in done, "Broker.stop() hung on a connection stop() left open"
+
+
+async def test_client_stop_shares_one_deadline_across_teardown():
+    broker = SwallowingClient(swallow_all=True)  # a connection task that won't exit
+    hub = _hub(broker)  # its own stop_timeout is 5 s
+    await hub.start()
+    await asyncio.sleep(0.05)
+    client = SofabatonClient(Settings(url="http://sbx.test:8480", hub=None), None)
+    client.shutdown_timeout = 0.5
+    client.mqtt = hub
+    client._identity_task = asyncio.create_task(asyncio.sleep(60))
+    hub._abandoned = asyncio.create_task(asyncio.sleep(60))  # an interrupted connect that never settles
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    await client.stop()
+    assert loop.time() - started < 1.5
+    hub._abandoned.cancel()
+    broker.swallow_all = False
+    await hub.stop(budget=1.0)

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Shutdown is bounded: teardown as a whole now has a 10 s deadline. Before, a hung broker or hub could make the steps add up to about 18 s, past the service's 15 s stop window, and end in SIGKILL (#27).
+
 ### Changed
 
 - Hardware note, 2026-12-22: after the X2 was updated from firmware 9 to 10, `doctor` read 10 from the banner and still read the paired-remote list. The notes for `S-DIRECT-FIRMWARE` and `S-DIRECT-PAIRED` say so. Nothing else has been rerun on firmware 10.
