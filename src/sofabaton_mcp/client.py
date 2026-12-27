@@ -144,6 +144,8 @@ class SofabatonClient:
     # wait, so a broker that goes away is reported at once.
     mqtt_startup_grace = 3.0
 
+    shutdown_timeout = 10.0  # s: stop() as a whole
+
     def __init__(self, settings: Settings, api: ServerAPI | None, mqtt_factory: ClientFactory | None = None) -> None:
         self.settings = settings
         self.api = api
@@ -193,9 +195,13 @@ class SofabatonClient:
             self._identity_task = asyncio.create_task(self._learn_identity(), name="sofabaton-identity")
 
     async def stop(self) -> None:
-        await stop_task(self._identity_task, 5.0, "Learning the hub's identity")
+        # One deadline for the whole teardown: the service gets 15 s after SIGTERM, uvicorn takes 2 of them,
+        # and the steps here would otherwise add up to about 18 s.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.shutdown_timeout
+        await stop_task(self._identity_task, min(5.0, self.shutdown_timeout), "Learning the hub's identity")
         if self.mqtt is not None:
-            await self.mqtt.stop()
+            await self.mqtt.stop(budget=max(0.1, deadline - loop.time()))
         if self.api is not None:
             await self.api.aclose()
 
