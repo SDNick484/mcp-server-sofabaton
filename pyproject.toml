@@ -25,7 +25,7 @@ classifiers = [
 ]
 # The sofabaton-x library is a test dependency, to check our copy of its button codes.
 dependencies = [
-    "mcp>=2.3,<3",
+    "mcp>=2.4,<3",
     # X2 MQTT. aiomqtt is the asyncio wrapper around paho-mqtt (Eclipse), the most widely
     # used Python MQTT client; both are pure Python and pull in nothing else. A required
     # dependency since 0.2.1: MQTT is the path most people use, and an X1/X1S carries it unused.
